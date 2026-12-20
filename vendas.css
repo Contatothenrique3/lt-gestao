@@ -101,6 +101,11 @@
 .bars text{fill:var(--muted);font-size:13px}
 :is(.hours,.chart-card) details{margin:8px 0}
 .promo-why{max-width:34ch;white-space:normal}
+#promo-form{margin:18px 0}.promo-fields{grid-template-columns:1.6fr repeat(3,minmax(0,1fr));align-items:start}
+.promo-verdict{font-size:17px}.promo-compare{display:flex;flex-wrap:wrap;gap:14px 36px;margin:16px 0;padding:14px 0;border-block:1px solid var(--line)}
+.promo-compare dt{color:var(--muted)}.promo-compare dd{margin:2px 0 0;font:650 20px/1.2 var(--display);font-variant-numeric:tabular-nums}
+@media(max-width:1000px){.promo-fields{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:560px){.promo-fields{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:760px){.bars text{font-size:24px}.bars{margin-bottom:14px}}
 
 /* Meta do mês */

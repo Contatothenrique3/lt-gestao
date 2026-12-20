@@ -3,6 +3,7 @@ import {icon} from './icons.js';
 import {bars,timeline} from './graficos.js';
 import {productsView,listenProducts} from './produtos.js';
 import {mountSheets} from './planilhas.js';
+import {promoTester,mountTester} from './promocoes.js';
 
 const channelNames={ML:'Mercado Livre',SHOPEE:'Shopee',TIKTOK:'TikTok Shop'};
 const tabs=[['report','Vendas'],['products','Produtos'],['audit','Auditoria'],['ads','Anúncios'],['promotions','Promoções'],['setup','Custos e taxas'],['connections','Conexões']];
@@ -26,7 +27,7 @@ const help={
  products:[['Carro-chefe','Os produtos que, somados, trazem 80% das suas vendas. São os que não podem faltar no estoque.'],['Lucro por peça','Quanto sobra em cada unidade vendida, depois de tudo pago.'],['Sem lucro','Nenhum pedido do produto tem custo, taxa, envio e imposto completos.']],
  audit:[['Esperado','O que a plataforma deveria pagar: venda menos taxas e envio.'],['Recebido','O que entrou no extrato da plataforma.'],['Recebido a menos','Faltou dinheiro acima da diferença que você aceita.'],['Repasse sem pedido','Houve pagamento, mas o pedido não está no sistema.'],['Conferência','Use Contestado ao abrir um chamado, Resolvido quando a plataforma pagar e Aceito quando decidir não cobrar.']],
  ads:[['ACOS','De cada R$ 100 vendidos pelo anúncio, quanto foi gasto nele.'],['ACOS máximo','Até onde o gasto pode ir sem a campanha dar prejuízo.'],['ROAS','Quanto voltou em vendas para cada R$ 1 investido.'],['Lucro a confirmar','A plataforma soma vendas que aconteceriam sem anúncio.'],['Melhor horário','As 3 horas seguidas com mais vendas nos últimos 60 dias. Com 14 dias de anúncios lidos, passa a valer o maior retorno por real investido.']],
- promotions:[['Impacto alto','O cliente vê pelo menos 10% de desconto e bastam até 25% a mais de vendas para você ganhar o mesmo que hoje.'],['Impacto médio','Desconto de pelo menos 5% e até 60% a mais de vendas.'],['Impacto baixo','O desconto é pequeno ou exige vender muito mais.'],['Dá prejuízo','Cada peça vendida nessa promoção tira dinheiro do caixa.'],['Mercado Livre paga','Parte do desconto que a plataforma cobre. Não sai do seu bolso.']],
+ promotions:[['Impacto alto','O cliente vê pelo menos 10% de desconto e bastam até 25% a mais de vendas para você ganhar o mesmo que hoje.'],['Impacto médio','Desconto de pelo menos 5% e até 60% a mais de vendas.'],['Impacto baixo','O desconto é pequeno ou exige vender muito mais.'],['Dá prejuízo','Cada peça vendida nessa promoção tira dinheiro do caixa.'],['Shopee e TikTok Shop','Essas plataformas não enviam os convites para o sistema. Você digita o preço pedido e vê o nível na hora, com a mesma regra.'],['Mercado Livre paga','Parte do desconto que a plataforma cobre. Não sai do seu bolso.']],
  setup:[['Custo do produto','Quanto você paga pela peça pronta, com a embalagem.'],['Vale desde','A data em que o valor começa a valer. Pedidos anteriores mantêm o valor antigo.'],['Taxa fixa','Valor cobrado por unidade vendida, além da comissão.'],['Diferença aceita','Diferenças menores do que isso não aparecem como problema na auditoria.']],
  connections:[['Conectar','Você entra na sua conta, na página da própria plataforma, e autoriza a leitura dos dados. O LT Gestão não vê a sua senha.'],['Só leitura','O sistema busca pedidos, anúncios e promoções. Ele não entra em promoção nem muda preços, estoque ou verba.'],['Planilha','Serve para trazer vendas e repasses sem conexão. Enviar a mesma planilha duas vezes não duplica nada.']]
 };
@@ -122,7 +123,12 @@ function effort(r){
  const extra=`Para ganhar o mesmo que hoje, venda ${Math.ceil((r.growth-1)*100)}% a mais`;
  return Number(r.units)?`${extra}: ${whole(Math.ceil(r.units*r.growth))} peças por mês em vez de ${whole(r.units)}.`:extra+'.';
 }
+let promoChannel='';
 function promotionsView({rows}){
+ promoChannel||=rows.length?'ML':'SHOPEE';
+ return `<div class="tabs promo-channels" role="group" aria-label="Plataforma">${Object.entries(channelNames).map(([id,name])=>`<button type="button" data-promo-channel="${id}" aria-pressed="${id===promoChannel}" class="${id===promoChannel?'selected':''}">${name}</button>`).join('')}</div>${promoChannel==='ML'?invitesView(rows):promoTester(promoChannel)}`;
+}
+function invitesView(rows){
  if(!rows.length)return `<section class="card">${blank('Nenhuma promoção encontrada','Os convites do Mercado Livre aparecem aqui depois da conexão.',goTo('connections','Ver conexões'))}</section>`;
  const order=(a,b)=>levels.indexOf(a.level)-levels.indexOf(b.level)||Number(a.growth||0)-Number(b.growth||0)||b.discount-a.discount,open=situation!=='joined',joined=rows.filter(r=>r.status!=='candidate'),invites=rows.filter(r=>r.status==='candidate'),shown=(open?invites:joined).sort(order),high=invites.filter(r=>r.level==='Alto');
  return `<div class="metrics">${metric('Convites abertos',whole(invites.length),'Você ainda pode entrar')}${metric('Impacto alto',whole(high.length),'Comece por estes')}${metric('Dão prejuízo',whole(rows.filter(r=>r.level==='Dá prejuízo').length),'Evite ou saia')}${metric('Você participa',whole(joined.length),'Ativas ou programadas')}</div>
@@ -169,7 +175,7 @@ export function mountSales(root,toast){
  const $=q=>root.querySelector(q),content=$('#sales-content'),form=$('#sales-period'),status=$('#sales-status');
  const views={report:reportView,products:d=>productsView(d,{metric,blank,goTo}),audit:auditView,ads:adsView,promotions:promotionsView,setup:setupView,connections:connectionsView};
  let leaving=null,failed=false;
- const paint=()=>{if(!data)return;content.innerHTML=views[tab](data);if(tab==='connections'){mountSheets($('#sales-sheets'),toast);showOlist($('#olist-card'))}if(tab==='report'&&data.orders.length){const mine=data;compare(root,data.summary,()=>data===mine)}};
+ const paint=()=>{if(!data)return;content.innerHTML=views[tab](data);if(tab==='connections'){mountSheets($('#sales-sheets'),toast);showOlist($('#olist-card'))}if(tab==='promotions'&&promoChannel!=='ML')mountTester($('#promo-test'));if(tab==='report'&&data.orders.length){const mine=data;compare(root,data.summary,()=>data===mine)}};
  listenProducts(root,()=>data.rows);
  const paintHelp=()=>{$('#sales-help dl').innerHTML=help[tab].map(([term,text])=>`<div><dt>${term}</dt><dd>${text}</dd></div>`).join('')};
  const fail=(box,text,field)=>{box.textContent=text;box.hidden=false;if(field){field.setAttribute('aria-invalid','true');field.focus()}};
@@ -213,6 +219,7 @@ export function mountSales(root,toast){
    try{if(action==='connect'){location.assign((await request('ops/olist',{action})).url);return}await request('ops/push',{action});toast('Olist atualizada.');showOlist($('#olist-card'))}
    catch(error){toast(error.message,true);button.disabled=false;button.textContent=text}
   }else if(hit('[data-sales-retry]'))load();
+  else if(hit('[data-promo-channel]')){promoChannel=hit('[data-promo-channel]').dataset.promoChannel;situation='';paint();$(`[data-promo-channel=${promoChannel}]`).focus()}
   else if(hit('[data-sales-clear]')){situation='';search='';paint();$('#sales-search').focus()}
   else if(hit('[data-sales-export]')){
    const link=document.createElement('a');link.href=URL.createObjectURL(new Blob([orderSheet(data.orders)],{type:'text/csv;charset=utf-8'}));link.download=`vendas-${period.from}-a-${period.to}.csv`;link.click();

@@ -15,6 +15,12 @@ const SETTINGS_COLUMNS=[...FLAGS,...Object.keys(LIMITS),'quiet_start','quiet_end
 export class Problem extends Error{constructor(message,status=400){super(message);this.status=status}}
 const need=(ok,message,status)=>{if(!ok)throw new Problem(message,status)};
 
+/** Último preço pago e unidades de cada SKU por canal. */
+export function lastPrices(items){
+ const seen=new Map();
+ for(const i of items){if(!i.sku||!(Number(i.unit_price)>0))continue;const key=i.channel+'|'+i.sku.trim().toLowerCase(),at=i.icomm_orders.ordered_at,r=seen.get(key);if(!r)seen.set(key,{channel:i.channel,sku:i.sku,title:i.title,price:Number(i.unit_price),units:Number(i.quantity),at});else{r.units+=Number(i.quantity);if(Date.parse(at)>Date.parse(r.at))Object.assign(r,{price:Number(i.unit_price),title:i.title,at})}}
+ return [...seen.values()].map(({at,...r})=>r);
+}
 export function createCloud({url,key,domain='notifica.local',fetch=globalThis.fetch.bind(globalThis),store=globalThis.localStorage,now=()=>new Date()}){
  // ---------------------------------------------------------------- sessão
  const memory={};
@@ -114,9 +120,9 @@ export function createCloud({url,key,domain='notifica.local',fetch=globalThis.fe
   promotions:async()=>({rows:await rpc('icomm_promotions_report',{w:workspace()})}),
   setup,
   async pricing(){
-   const [s,rows]=await Promise.all([setup(),orderProfit(shift(today(),-60),today(),{select:'status,goods,fees_confirmed,shipping,ordered_at,external_id',channel:'eq.ML'})]),current=s.params.find(x=>x.valid_from<=today())||{};
+   const since=shift(today(),-60),[s,rows,sold]=await Promise.all([setup(),orderProfit(since,today(),{select:'status,goods,fees_confirmed,shipping,ordered_at,external_id',channel:'eq.ML'}),all('icomm_order_items',mine({select:'channel,external_id,position,sku,title,quantity,unit_price,icomm_orders!inner(ordered_at,status)',channel:'in.(SHOPEE,TIKTOK)','icomm_orders.status':'eq.paid','icomm_orders.ordered_at':from(since),order:'external_id,position'}))]),current=s.params.find(x=>x.valid_from<=today())||{};
    const paid=rows.filter(r=>r.status==='paid'&&Number(r.goods)>0),fees=paid.filter(r=>r.fees_confirmed!==null),ships=paid.filter(r=>r.shipping!==null);
-   return {costs:s.costs,fees:s.fees,ml:{fee:fees.length?sum(fees,'fees_confirmed')/sum(fees,'goods'):null,shipping:ships.length?sum(ships,'shipping')/ships.length:null},tax:current.tax??null,ads:current.ads??null,min_margin:current.min_margin??null};
+   return {costs:s.costs,fees:s.fees,recent:lastPrices(sold),ml:{fee:fees.length?sum(fees,'fees_confirmed')/sum(fees,'goods'):null,shipping:ships.length?sum(ships,'shipping')/ships.length:null},tax:current.tax??null,ads:current.ads??null,min_margin:current.min_margin??null};
   },
   connections:async()=>({connections:await get('icomm_channel_connections',mine({select:'*',order:'channel'}))}),
   async goal(){

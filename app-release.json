@@ -1,5 +1,5 @@
 {
-  "version": "a5876243a3c55c1c",
+  "version": "75aad470cf7b6c0e",
   "assets": [
     "/",
     "/api.js",
@@ -32,6 +32,7 @@
     "/planilhas.js",
     "/preco.js",
     "/produtos.js",
+    "/promocoes.js",
     "/pwa.js",
     "/sales.js",
     "/skus.css",
