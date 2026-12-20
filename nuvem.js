@@ -1,0 +1,363 @@
+// Faz no próprio navegador o que o servidor fazia, falando direto com o Supabase.
+// Usado quando o sistema fica hospedado só como página (GitHub Pages). A chave daqui é pública:
+// quem decide o que cada pessoa vê e muda são as regras do banco, conferidas a cada pedido.
+import {readSheet} from './leitor.js';
+
+const PAGE=1000,CHANNELS=['ML','SHOPEE','TIKTOK'],COMPLETE=['OK','Prejuízo','Abaixo do mínimo'],SETTLED=['Conferido','A receber','Cancelado'];
+const PENDING=[0,1,3,4,7,8],ORDER='id,numero,situacao,valor,canal,cliente,criado_em,data_limite',EVENT='id,kind,title,body,data,created_at';
+const FLAGS=['notify_sales','notify_cancel','notify_low_stock','notify_out_of_stock','notify_pending','notify_ads_hour','use_product_minimum'];
+const LIMITS={low_stock_threshold:['Estoque baixo',0,100000],min_sale_value:['Vendas a partir de',0,1000000],pending_remind_hours:['Resumo a cada',1,24]};
+const DETAILS='product_id,parent_id,kind,brand,category,model,color,size,gtin,supplier,supplier_code,stock_quantity::text,status,family_code,appearance_code,dominant_color_code,olist_payload';
+const PRODUCT=['sku','description','height','width','length','weight','source_row'],FIELDS={materials:['sku','category','description','cost'],expenses:['category','description','amount','source_cell'],financial_context:['revenue']};
+const TEXT={materials:['cost'],expenses:['amount'],financial_context:['revenue']};
+const SETTINGS_COLUMNS=[...FLAGS,...Object.keys(LIMITS),'quiet_start','quiet_end'].join(',');
+
+export class Problem extends Error{constructor(message,status=400){super(message);this.status=status}}
+const need=(ok,message,status)=>{if(!ok)throw new Problem(message,status)};
+
+export function createCloud({url,key,domain='notifica.local',fetch=globalThis.fetch.bind(globalThis),store=globalThis.localStorage,now=()=>new Date()}){
+ // ---------------------------------------------------------------- sessão
+ const memory={};
+ const load=name=>{try{return JSON.parse(store.getItem(name)||'null')}catch{return memory[name]??null}};
+ const save=(name,value)=>{memory[name]=value;try{value===null?store.removeItem(name):store.setItem(name,JSON.stringify(value))}catch{/* navegação privada: vale até fechar */}};
+ let refreshing=null;
+ const auth=async(path,body,token)=>{
+  let res;try{res=await fetch(`${url}/auth/v1/${path}`,{method:'POST',headers:{apikey:key,'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})},body:JSON.stringify(body||{})})}catch{throw new TypeError('rede')}
+  return {ok:res.ok,status:res.status,data:await res.json().catch(()=>({}))};
+ };
+ const keep=data=>save('lt-sessao',{access_token:data.access_token,refresh_token:data.refresh_token,expires_at:Math.floor(now()/1000)+(data.expires_in||3600),user_id:data.user.id,email:data.user.email});
+ const expired=()=>{save('lt-sessao',null);throw new Problem('Entre na sua conta para acessar a operação.',401)};
+ async function renew(old){
+  const work=async()=>{
+   const current=load('lt-sessao');if(!current)expired();
+   if(current.access_token!==old)return; // outra aba já renovou
+   const r=await auth('token?grant_type=refresh_token',{refresh_token:current.refresh_token});
+   if(r.ok)keep(r.data);else if(r.status>=500||r.status===429)throw new TypeError('rede');else expired();
+  };
+  refreshing??=(globalThis.navigator?.locks?navigator.locks.request('lt-sessao',work):work()).finally(()=>{refreshing=null});
+  return refreshing;
+ }
+ async function token(){const s=load('lt-sessao');if(!s)expired();if(s.expires_at<now()/1000+60)await renew(s.access_token);return load('lt-sessao').access_token}
+ const workspace=()=>{const w=load('lt-loja');need(w,'Escolha a operação para continuar.',401);return w};
+
+ // ---------------------------------------------------------------- banco
+ async function send(method,path,{body,prefer}={}){
+  for(let again=false;;again=true){
+   const t=await token(),res=await fetch(`${url}/rest/v1/${path}`,{method,headers:{apikey:key,Authorization:'Bearer '+t,...(body===undefined?{}:{'Content-Type':'application/json'}),...(prefer?{Prefer:prefer}:{})},body:body===undefined?undefined:JSON.stringify(body)});
+   if(res.status===401&&!again){await renew(t);continue}
+   const text=await res.text();let data=null;try{data=text?JSON.parse(text):null}catch{/* resposta sem JSON */}
+   if(res.ok)return {data,total:Number((res.headers.get('content-range')||'').split('/')[1])||0};
+   if(res.status===401)expired();if(res.status>=500&&!data?.code)throw new TypeError('rede');
+   throw Object.assign(new Error(data?.message||'Erro'),{code:data?.code||''});
+  }
+ }
+ const missing={'42P01':1,'42883':1,PGRST202:1,PGRST205:1};
+ function translate(error,denied='Seu acesso permite apenas consultar.'){
+  if(error instanceof Problem||error instanceof TypeError||!('code' in error))return error;
+  const c=error.code;
+  if(missing[c])return new Problem('Esta área ainda não foi ativada no banco desta operação.');
+  if(c==='42501')return new Problem(denied,403);
+  if(c==='40001'||c==='PT409')return new Problem('Os dados foram alterados por outra operação. Atualize e revise antes de salvar.',409);
+  if(c==='23505')return new Problem('Já existe um registro com este SKU ou identificador. Nenhum dado foi substituído.',409);
+  if(c==='23503')return new Problem('Registro vinculado a outro cadastro, ou vínculo fora desta operação.',409);
+  if(c==='P0001')return new Problem(error.message.slice(0,300));
+  return new Problem('Os dados não atendem às restrições do cadastro, ou o registro não existe mais.');
+ }
+ const q=(table,filters)=>{const p=new URLSearchParams();for(const [k,v] of Object.entries(filters))for(const x of [].concat(v))if(x!==undefined&&x!==null)p.append(k,x);return `${table}?${p}`};
+ const run=async(method,path,options)=>{try{return (await send(method,path,options)).data}catch(error){throw translate(error)}};
+ const get=(table,filters)=>run('GET',q(table,filters));
+ const rpc=(name,args)=>run('POST','rpc/'+name,{body:args});
+ const mine=filters=>({workspace_id:'eq.'+workspace(),...filters});
+ async function all(table,filters,top=50000){
+  const rows=[];for(;;){const page=await get(table,{...filters,limit:PAGE,offset:rows.length});rows.push(...page);if(page.length<PAGE)return rows;need(rows.length<top,'Período com pedidos demais. Escolha menos dias.')}
+ }
+ const upsert=(table,row,conflict)=>run('POST',`${table}?on_conflict=${conflict}`,{body:{workspace_id:workspace(),...row},prefer:'resolution=merge-duplicates,return=minimal'});
+
+ // ---------------------------------------------------------------- validações
+ const today=()=>new Date(now()-3*3600e3).toISOString().slice(0,10),shift=(d,n)=>new Date(Date.parse(d)+n*864e5).toISOString().slice(0,10);
+ const day=(v,label)=>{const t=String(v??'');need(/^\d{4}-\d{2}-\d{2}$/.test(t)&&!Number.isNaN(Date.parse(t))&&new Date(t).toISOString().startsWith(t),`${label}: informe uma data válida.`);return t};
+ const number=(v,label,low,high,optional)=>{const t=String(v??'').trim();if(!t){need(optional,`${label}: preenchimento obrigatório.`);return null}const n=Number(t);need(Number.isFinite(n),`${label}: informe um número válido.`);need(n>=low&&n<=high,`${label}: valor fora do permitido.`);return n};
+ const uuid=v=>{need(/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(String(v)),'Registro inválido.');return String(v)};
+ const decimal=(v,label,low=0)=>{let t=String(v??'').trim().replace('R$','').trim();need(t,`${label}: preencha o valor`);if(t.includes(','))t=t.replaceAll('.','').replace(',','.');need(/^-?\d+(\.\d+)?$/.test(t),`${label}: valor não numérico`);need(Number(t)>=low,`${label}: valor fora do intervalo permitido`);return t};
+ const period=p=>{const a=day(p.get('from'),'Data inicial'),b=day(p.get('to'),'Data final');need(b>=a,'A data final deve ser igual ou posterior à inicial.');need((Date.parse(b)-Date.parse(a))/864e5<=366,'Consulte no máximo 366 dias por vez.');return [a,b]};
+ const from=d=>`gte.${d}T00:00:00-03:00`,until=d=>`lt.${shift(d,1)}T00:00:00-03:00`;
+ const sum=(rows,k)=>rows.reduce((s,r)=>s+Number(r[k]??0),0);
+
+ // ---------------------------------------------------------------- vendas e lucro
+ function summarize(orders){
+  const block=rows=>{
+   const valid=rows.filter(r=>r.situation!=='Cancelado'),done=valid.filter(r=>COMPLETE.includes(r.situation)),base=sum(done,'revenue'),cost=sum(done,'cost'),profit=sum(done,'profit');
+   return {orders:valid.length,cancelled:rows.length-valid.length,complete:done.length,revenue:sum(valid,'revenue'),complete_revenue:base,fees:sum(done,'fees'),shipping:sum(done,'shipping'),cost,tax:sum(done,'tax_amount'),ads:sum(done,'ads_amount'),profit:done.length?profit:null,margin:base?profit/base:null,markup:cost?profit/cost:null};
+  };
+  const situations={};for(const r of orders)situations[r.situation]=(situations[r.situation]||0)+1;
+  return {...block(orders),channels:CHANNELS.map(c=>[c,orders.filter(r=>r.channel===c)]).filter(([,r])=>r.length).map(([channel,r])=>({channel,...block(r)})),situations};
+ }
+ const orderProfit=(a,b,extra={})=>all('icomm_order_profit',mine({select:'*',ordered_at:[from(a),until(b)],order:'ordered_at.desc,external_id',...extra}));
+ const setup=async()=>{const [costs,fees,params]=await Promise.all([all('icomm_product_costs',mine({select:'*',order:'sku'})),all('icomm_channel_fees',mine({select:'*',order:'channel,valid_from.desc,min_price'})),get('icomm_sales_params',mine({select:'*',order:'valid_from.desc',limit:12}))]);return {costs,fees,params}};
+ const sales={
+  async report(p){
+   const [a,b]=period(p),[orders,items]=await Promise.all([orderProfit(a,b),all('icomm_order_items',mine({select:'channel,external_id,position,sku,title,quantity,unit_price,icomm_orders!inner(ordered_at)','icomm_orders.ordered_at':[from(a),until(b)],order:'external_id,position'}))]),groups=new Map();
+   for(const {channel,external_id,sku,title,quantity,unit_price} of items){const k=channel+'|'+external_id;if(!groups.has(k))groups.set(k,[]);groups.get(k).push({sku,title,quantity,unit_price})}
+   return {summary:summarize(orders),orders:orders.map(o=>({...o,items:groups.get(o.channel+'|'+o.external_id)||[]}))};
+  },
+  async previous(p){const [a,b]=period(p),size=Math.round((Date.parse(b)-Date.parse(a))/864e5)+1;return summarize(await orderProfit(shift(a,-size),shift(a,-1)))},
+  async products(p){const [a,b]=period(p);return {rows:await rpc('icomm_product_profit',{w:workspace(),date_from:a,date_to:b})}},
+  async audit(p){
+   const [a,b]=period(p),order={order:'ordered_at.desc,external_id'},[rows,loose]=await Promise.all([all('icomm_financial_audit',mine({select:'*',ordered_at:[from(a),until(b)],...order})),all('icomm_financial_audit',mine({select:'*',has_order:'eq.false',last_release:[from(a),until(b)],order:'last_release.desc,external_id'}))]);rows.push(...loose);
+   const compared=rows.filter(r=>r.difference!==null&&r.finding!=='Cancelado'),issues=rows.filter(r=>!SETTLED.includes(r.finding));
+   return {summary:{expected:sum(compared,'expected'),received:sum(compared,'received'),difference:sum(compared,'difference'),compared:compared.length,waiting:rows.filter(r=>r.finding==='A receber').length,issues:issues.length,open:issues.filter(r=>['open','claimed'].includes(r.review_status)).length},rows};
+  },
+  async ads(p){
+   const [a,b]=period(p),w=workspace(),[rows,hours]=await Promise.all([rpc('icomm_ads_report',{w,date_from:a,date_to:b}),rpc('icomm_ad_hours',{w})]),spend=sum(rows,'spend'),revenue=sum(rows,'revenue');
+   return {summary:{spend,revenue,acos:revenue?spend/revenue:null,roas:spend?revenue/spend:null,losing:rows.filter(r=>['Dá prejuízo','Gastou sem vender'].includes(r.situation)).length,includes_organic:rows.some(r=>r.includes_organic)},rows,hours};
+  },
+  promotions:async()=>({rows:await rpc('icomm_promotions_report',{w:workspace()})}),
+  setup,
+  async pricing(){
+   const [s,rows]=await Promise.all([setup(),orderProfit(shift(today(),-60),today(),{select:'status,goods,fees_confirmed,shipping,ordered_at,external_id',channel:'eq.ML'})]),current=s.params.find(x=>x.valid_from<=today())||{};
+   const paid=rows.filter(r=>r.status==='paid'&&Number(r.goods)>0),fees=paid.filter(r=>r.fees_confirmed!==null),ships=paid.filter(r=>r.shipping!==null);
+   return {costs:s.costs,fees:s.fees,ml:{fee:fees.length?sum(fees,'fees_confirmed')/sum(fees,'goods'):null,shipping:ships.length?sum(ships,'shipping')/ships.length:null},tax:current.tax??null,ads:current.ads??null,min_margin:current.min_margin??null};
+  },
+  connections:async()=>({connections:await get('icomm_channel_connections',mine({select:'*',order:'channel'}))}),
+  async goal(){
+   const t=today(),first=t.slice(0,8)+'01',[orders,rows]=await Promise.all([orderProfit(first,t,{select:'status,revenue,ordered_at,external_id'}),get('icomm_goals',mine({select:'revenue',month:'eq.'+first}))]),valid=orders.filter(o=>o.status!=='cancelled');
+   return {month:first,today:t,goal:rows[0]?.revenue??null,sold:sum(valid,'revenue'),orders:valid.length};
+  },
+  sheets:async()=>({sheets:await get('icomm_sheets',mine({select:'id,channel,kind,filename,rows,created_at',order:'created_at.desc',limit:20}))}),
+ };
+ const saveCost=async b=>{
+  const product_id=uuid(b.product_id),cost=number(b.cost,'Custo',.01,1e6),valid_from=day(b.valid_from,'Vale desde');
+  const before=await get('icomm_product_unit_costs',mine({select:'cost',product_id:'eq.'+product_id,valid_from:'eq.'+valid_from}));
+  await upsert('icomm_product_unit_costs',{product_id,valid_from,cost},'workspace_id,product_id,valid_from');return {saved:true,previous:before[0]?String(before[0].cost):null};
+ };
+ const salesWrite={
+  cost:saveCost,
+  async 'cost-undo'(b){if(b.previous!==null&&b.previous!==undefined)return saveCost({...b,cost:b.previous});await run('DELETE',q('icomm_product_unit_costs',mine({product_id:'eq.'+uuid(b.product_id),valid_from:'eq.'+day(b.valid_from,'Vale desde')})));return {saved:true}},
+  async params(b){await upsert('icomm_sales_params',{valid_from:day(b.valid_from,'Vale desde'),tax:number(b.tax,'Imposto',0,1,true),ads:number(b.ads,'Anúncios',0,1,true)??0,min_margin:number(b.min_margin,'Margem mínima',-1,1,true),payout_days:Math.trunc(number(b.payout_days,'Prazo do repasse',1,120)),audit_tolerance:number(b.audit_tolerance,'Tolerância',0,1e6)},'workspace_id,valid_from');return {saved:true}},
+  async defaults(b){need(typeof b.tiktok_shipping_program==='boolean','Informe se a loja participa do programa de envio do TikTok Shop.');return {created:await rpc('icomm_sales_defaults',{w:workspace(),tiktok_shipping_program:b.tiktok_shipping_program})}},
+  async review(b){
+   need(CHANNELS.includes(b.channel)&&['open','claimed','resolved','accepted'].includes(b.status),'Conferência inválida.');const external_id=String(b.external_id||'').trim(),note=String(b.note||'').trim();need(external_id&&external_id.length<=150&&note.length<=2000,'Confira o pedido e a anotação (até 2.000 caracteres).');
+   await upsert('icomm_audit_reviews',{channel:b.channel,external_id,status:b.status,note,updated_at:now().toISOString()},'workspace_id,channel,external_id');return {saved:true};
+  },
+  async goal(b){await upsert('icomm_goals',{month:day(b.month,'Mês').slice(0,8)+'01',revenue:number(b.revenue,'Meta',.01,1e9)},'workspace_id,month');return {saved:true}},
+  async sheet(b){
+   let bytes;try{bytes=Uint8Array.from(atob(String(b.content||'')),c=>c.charCodeAt(0))}catch{throw new Problem('O arquivo não chegou inteiro. Envie de novo.')}
+   const {info,rows}=await readSheet(b.kind,b.channel,bytes,b.mapping);if(b.save!==true)return info;
+   need(rows.length,'Nenhuma linha pôde ser lida. Confira as colunas escolhidas.');
+   return rpc(b.kind==='orders'?'icomm_sheet_orders':'icomm_sheet_payouts',{w:workspace(),channel_code:b.channel,file:String(b.filename||'').slice(0,200),[b.kind==='orders'?'orders':'lines']:rows});
+  },
+  'sheet-undo':async b=>({removed:await rpc('icomm_sheet_undo',{w:workspace(),sheet:uuid(b.id)})}),
+ };
+ async function service(path,{method='POST',body,busy='O serviço não respondeu. Tente de novo em instantes.'}={}){
+  const t=await token();let res;try{res=await fetch(`${url}/functions/v1/${path}`,{method,headers:{apikey:key,Authorization:'Bearer '+t,...(body===undefined?{}:{'Content-Type':'application/json'})},body:body===undefined?undefined:JSON.stringify(body)})}catch{throw new Problem(busy)}
+  const data=await res.json().catch(()=>({}));need(res.ok,String(data.error||busy).slice(0,300));return data;
+ }
+ const opens=(target,start,name)=>{need(String(target||'').startsWith(start),`O endereço de conexão não é ${name}.`);return {url:target}};
+ const mercado=async action=>{const r=await service('mercadolivre/'+action,{body:{workspace_id:workspace()},busy:'A conexão com o Mercado Livre ainda não foi publicada.'});return action==='connect'?opens(r.url,'https://auth.mercadolivre.com.br/','do Mercado Livre'):r};
+
+ // ---------------------------------------------------------------- pedidos, estoque e avisos da Olist
+ const noOlist='Seu usuário não tem acesso aos pedidos da Olist.';
+ const olistStatus=async()=>{const rows=await get('status',{select:'olist_connected,last_poll_at,last_error,stock_tracked',id:'eq.1'});need(rows.length,noOlist);return rows[0]};
+ const settings=async()=>(await get('settings',{select:SETTINGS_COLUMNS,id:'eq.1'}))[0]||{};
+ const ops={
+  async orders(){
+   const since=new Date(now()-7*864e5).toISOString(),[status,recent,open,events]=await Promise.all([olistStatus(),all('orders',{select:ORDER,criado_em:'gte.'+since,order:'criado_em.desc,id'}),all('orders',{select:ORDER,situacao:`in.(${PENDING})`,order:'id'}),get('events',{select:EVENT,kind:'in.(sale,cancel,system)',order:'created_at.desc',limit:80})]),known=new Set(recent.map(r=>r.id));
+   return {orders:[...recent,...open.filter(r=>!known.has(r.id))],events,status};
+  },
+  async stock(){
+   const [status,rows,events,pace,set]=await Promise.all([olistStatus(),all('stock',{select:'product_id,sku,nome,disponivel,minimo,level',order:'disponivel,product_id'}),get('events',{select:EVENT,kind:'in.(low,out,restock)',order:'created_at.desc',limit:40}),rpc('icomm_stock_pace',{w:workspace()}),settings()]),sold=new Map(pace.map(r=>[r.sku,r.sold]));
+   return {stock:rows.map(r=>({...r,sold:sold.get(String(r.sku||'').trim().toLowerCase())??null})),events,settings:set,status};
+  },
+  async today(){
+   const [status,orders,stock]=await Promise.all([olistStatus(),all('orders',{select:'id,numero,situacao,canal,criado_em,data_limite',situacao:`in.(${PENDING})`,order:'id'}),all('stock',{select:'product_id,level',level:'in.(low,out)',order:'product_id'})]);
+   return {orders,low:stock.filter(r=>r.level==='low').length,out:stock.filter(r=>r.level==='out').length,status};
+  },
+  async alerts(){const [set,status]=await Promise.all([settings(),olistStatus()]);return {settings:set,status}},
+ };
+ async function saveAlerts(b){
+  const row={};for(const f of FLAGS){need(typeof b[f]==='boolean','Preferência de aviso inválida.');row[f]=b[f]}
+  for(const [name,[label,low,high]] of Object.entries(LIMITS)){const t=String(b[name]??'').trim(),n=Number(t);need(t&&Number.isFinite(n),`${label}: informe um número.`);need(n>=low&&n<=high,`${label}: use um valor entre ${low} e ${high}.`);row[name]=n}
+  for(const name of ['quiet_start','quiet_end']){row[name]=String(b[name]||'').trim();need(!row[name]||/^([01]\d|2[0-3]):[0-5]\d$/.test(row[name]),'Silêncio: informe os horários como 22:00.')}
+  need(!row.quiet_start===!row.quiet_end,'Silêncio: preencha os dois horários ou deixe os dois vazios.');
+  need((await run('PATCH','settings?id=eq.1',{body:row,prefer:'return=representation'})).length,'Seu acesso permite apenas consultar.',403);return {saved:true};
+ }
+ async function push(method,b){
+  if(method==='GET')return {publicKey:(await service('notifica/api/public-config',{method:'GET'})).vapidPublicKey};
+  let data={};
+  if(b.action==='subscribe'){need(String(b.subscription?.endpoint||'').startsWith('https://'),'Este aparelho não pôde ser registrado.');data={subscription:b.subscription,ua:String(b.ua||'').slice(0,200)}}
+  else if(b.action==='unsubscribe')data={endpoint:String(b.endpoint||'').slice(0,1000)};
+  else need(['test-push','check-now'].includes(b.action),'Ação de aviso inválida.');
+  const r=await service('notifica/api/'+b.action,{body:data});return {sent:r.sent,devices:r.devices,ok:!r.error};
+ }
+ const suffix='@'+domain,teamRpc=async(name,args)=>{try{return (await send('POST','rpc/'+name,{body:{w:workspace(),...args}})).data}catch(error){if(/pelo menos um dono/.test(error.message))throw new Problem('A loja precisa de pelo menos um dono. Escolha outro antes.');throw translate(error,'Só o dono da loja pode mudar a equipe.')}};
+ const team=async()=>{const rows=await teamRpc('icomm_team',{});return {people:rows.map(r=>({user:r.email.endsWith(suffix)?r.email.slice(0,-suffix.length):r.email,role:r.role,me:r.me})),owner:rows.some(r=>r.me&&r.role==='owner')}};
+ async function saveTeam(b){
+  const user=String(b.user||'').trim().toLowerCase();need(user&&user.length<=200,'Informe o usuário.');need(['add','role','remove'].includes(b.action),'Ação inválida.');need(b.action==='remove'||['owner','editor','viewer'].includes(b.role),'Escolha o que a pessoa pode fazer.');
+  if(b.action==='add'){
+   need((await team()).owner,'Só o dono da loja pode mudar a equipe.');need(/^[a-z0-9._-]{3,30}$/.test(user),'Usuário: use de 3 a 30 letras minúsculas, números, ponto, hífen ou _.');need(String(b.password||'').length>=8,'A senha precisa ter pelo menos 8 caracteres.');
+   await service('notifica/api/users',{body:{username:user,password:String(b.password)}});
+  }
+  await teamRpc('icomm_team_set',{member_email:user.includes('@')?user:user+suffix,new_role:b.action==='remove'?null:b.role});return {saved:true};
+ }
+
+ // ---------------------------------------------------------------- cadastros
+ const hex=async text=>[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(text)))].map(x=>x.toString(16).padStart(2,'0')).join('');
+ // Mesmo pedido repetido gera os mesmos códigos: o banco reconhece e não grava duas vezes.
+ const derived=async(id,name)=>{const h=await hex(id+'|'+name);return `${h.slice(0,8)}-${h.slice(8,12)}-5${h.slice(13,16)}-8${h.slice(17,20)}-${h.slice(20,32)}`};
+ const revision=async()=>(await get('icomm_workspaces',{select:'revision',id:'eq.'+workspace()}))[0].revision;
+ const columns=(entity)=>['id',...FIELDS[entity].map(f=>TEXT[entity].includes(f)?f+'::text':f),'version','created_at'].join(',');
+ const list=entity=>all('icomm_'+entity,mine({select:columns(entity),deleted_at:'is.null',order:'created_at,id'}));
+ async function mutate(key,operations){return rpc('icomm_mutate',{w:workspace(),request_id:key,request_hash:await hex(JSON.stringify(operations)),expected_revision:await revision(),operations})}
+ const some=(table,column,ids,filters)=>{const groups=[];for(let i=0;i<ids.length;i+=100)groups.push(all(table,mine({...filters,[column]:`in.(${ids.slice(i,i+100)})`})));return Promise.all(groups).then(x=>x.flat())};
+ const productColumns='id,sku,description,height::text,width::text,length::text,weight::text,source_row,version,created_at';
+ async function enrich(records){
+  const ids=records.map(r=>r.id);if(!ids.length)return [];
+  const kits=await some('icomm_kit_items','kit_id',ids,{select:'kit_id,component_id,quantity::text',order:'kit_id,component_id'}),childIds=[...new Set(kits.map(k=>k.component_id).filter(id=>!ids.includes(id)))];
+  const children=childIds.length?await some('icomm_products','id',childIds,{select:productColumns,deleted_at:'is.null',order:'id'}):[],allIds=[...ids,...children.map(c=>c.id)];
+  const [details,components,links]=await Promise.all([some('icomm_product_details','product_id',allIds,{select:DETAILS,order:'product_id'}),some('icomm_components','product_id',allIds,{select:'id,product_id,material_id,quantity::text,position',order:'product_id,position'}),some('icomm_marketplace_links','product_id',ids,{select:'*',order:'id'})]);
+  const materialIds=[...new Set(components.map(c=>c.material_id))],materials=new Map((materialIds.length?await some('icomm_materials','id',materialIds,{select:'id,sku,description,cost::text',order:'id'}):[]).map(m=>[m.id,m]));
+  const by=new Map([...records,...children].map(p=>{const d=details.find(x=>x.product_id===p.id);const {olist_payload,...rest}=d||{};return [p.id,{...p,details:d?{...rest,olist:olist_payload||{}}:{},components:components.filter(c=>c.product_id===p.id),kit_items:kits.filter(k=>k.kit_id===p.id).map(k=>({product_id:k.component_id,quantity:k.quantity})),marketplace_links:links.filter(l=>l.product_id===p.id)}]}));
+  const priced=lines=>lines.map(l=>{const m=materials.get(l.material_id)||{};return {...l,sku:m.sku,description:m.description,unit_cost:m.cost,total:String(Number(m.cost||0)*Number(l.quantity))}});
+  return ids.map(id=>{
+   const p=by.get(id),kit=p.details.kind==='kit',parts=kit?p.kit_items.flatMap(k=>(by.get(k.product_id)?.components||[]).map(c=>({...c,quantity:String(Number(c.quantity)*Number(k.quantity))}))):p.components,lines=priced(parts);
+   const cube=Number(p.height||0)*Number(p.width||0)*Number(p.length||0)/6000,stock=x=>Number(by.get(x)?.details?.stock_quantity||0);
+   return {...p,components:kit?p.components:lines,cost:String(Number(sum(lines,'total').toFixed(6))),cubic_weight:String(cube),shipping_weight:String(Math.max(Number(p.weight||0)/1000,cube)),available_stock:String(kit?Math.min(...p.kit_items.map(k=>Math.floor(stock(k.product_id)/Number(k.quantity)))):stock(id))};
+  });
+ }
+ const products=async()=>enrich(await all('icomm_products',mine({select:productColumns,deleted_at:'is.null',order:'created_at,id'})));
+ async function catalogPage(p){
+  const entity=p.get('entity');need(['materials','products'].includes(entity),'Cadastro indisponível');const offset=Math.max(0,Number(p.get('offset'))||0),term=String(p.get('search')||'').trim().slice(0,100),safe=term.replaceAll('\\','\\\\').replaceAll('"','\\"').replaceAll('%','\\%').replaceAll('_','\\_');
+  const fields=entity==='materials'?['sku','description','category']:['sku','description'];let page;
+  try{page=await send('GET',q('icomm_'+entity,mine({select:entity==='materials'?columns(entity):productColumns,deleted_at:'is.null',...(term?{or:`(${fields.map(f=>`${f}.ilike."%${safe}%"`)})`}:{}),order:'created_at,id',limit:50,offset})),{prefer:'count=exact'})}catch(error){throw translate(error)}
+  return {records:entity==='materials'?page.data:await enrich(page.data),total:page.total,offset,limit:50};
+ }
+ async function state(){
+  const w=workspace(),[set,expenses,money,summary]=await Promise.all([all('icomm_settings',mine({select:'id,channel,payload,version',order:'channel'})),list('expenses'),list('financial_context'),rpc('icomm_summary',{w})]),context=money[0]||{revenue:'0'},categories={};
+  for(const x of expenses)categories[x.category]=(categories[x.category]||0)+Number(x.amount);
+  const total=sum(expenses,'amount'),revenue=Number(context.revenue);
+  return {materials:[],products:[],settings:set,choices:{},expenses,finance:{...context,total,required_margin:revenue?total/revenue:null,message:revenue?null:'Preencha o faturamento',categories},scenarios:[],imports:[],summary,storage:{provider:'supabase',workspace_id:w,user_id:load('lt-sessao')?.user_id}};
+ }
+ const clean=(v,label,limit=500)=>{const t=String(v||'').trim();need(t,label+': campo obrigatório');need(t.length<=limit,`${label}: limite de ${limit} caracteres`);return t};
+ async function saveSimple(entity,b,key){
+  const data=entity==='materials'?{sku:String(b.sku||'').trim(),category:String(b.category||'').trim(),description:clean(b.description,'Descrição'),cost:decimal(b.cost,'Custo unitário')}:{category:clean(b.category,'Categoria'),description:clean(b.description,'Descrição'),amount:decimal(b.amount,'Valor da despesa'),source_cell:b.source_cell??null};
+  if(entity==='materials'&&!b.id&&!data.sku){
+   const used=new Set((await list('materials')).map(m=>m.sku.toUpperCase())),token=v=>(String(v||'').normalize('NFKD').replace(/[\u0300-\u036f]/g,'').toUpperCase().match(/[A-Z0-9]+/g)||[]).slice(0,3).map(x=>x.slice(0,3)).join('').slice(0,9),base=[token(data.category),token(data.description)||'MAT'].filter(Boolean).join('-');
+   for(let n=1;;n++){data.sku=n===1?base:`${base}-${String(n).padStart(2,'0')}`;if(!used.has(data.sku))break}
+  }
+  const id=b.id?uuid(b.id):await derived(key,entity);await mutate(key,[{entity,action:b.id?'update':'create',id,version:b.id?b.version:null,data}]);return {...data,id};
+ }
+ async function remove(entity,id,version,key){
+  need(entity!=='products','Produto com SKU emitido não pode ser excluído. Inative o SKU para preservar o histórico.',409);need(['materials','expenses'].includes(entity),'Exclusão não permitida');
+  const before=(await get('icomm_'+entity,mine({select:columns(entity),id:'eq.'+uuid(id),deleted_at:'is.null'})))[0];need(before,'Registro não encontrado');
+  await mutate(key,[{entity,action:'delete',id,version,data:Object.fromEntries(FIELDS[entity].map(f=>[f,before[f]]))}]);return {deleted:true};
+ }
+ const code=(v,label)=>{const t=String(v||'').trim().toUpperCase();need(/^[A-Z]{2}$/.test(t),`${label}: informe exatamente duas letras de A a Z.`);return t};
+ function normalProduct(b){
+  const d={...b,description:clean(b.description,'Descrição'),sku:String(b.sku||'').trim()};
+  for(const [k,label] of [['height','Altura'],['width','Largura'],['length','Comprimento'],['weight','Peso']])d[k]=decimal(b[k]??'0',label);
+  const details={...(b.details||{})};for(const k of ['brand','category','model','color','size','gtin','supplier','supplier_code']){details[k]=String(details[k]||'').trim();need(details[k].length<=(k==='gtin'?30:150),k+': limite excedido')}
+  for(const k of ['family_code','appearance_code','dominant_color_code'])details[k]=String(details[k]||'').trim().toUpperCase();
+  details.reserve_ean=Boolean(details.reserve_ean)&&!b.id;details.kind||='item';need(['item','kit'].includes(details.kind),'Tipo de produto inválido');
+  details.olist=Object.fromEntries(Object.entries(details.olist||{}).map(([k,v])=>[k,String(v||'').trim()]));need(JSON.stringify(details.olist).length<=50000,'Dados do Olist excedem o limite do cadastro');
+  details.stock_quantity=decimal(details.stock_quantity??'0','Estoque');need(details.kind!=='kit'||Number(details.stock_quantity)===0,'Kit não possui estoque próprio');need(!details.gtin||/^(\d{8}|\d{12,14})$/.test(details.gtin),'GTIN/EAN deve ter 8, 12, 13 ou 14 dígitos');
+  if(!b.id){code(details.family_code,'Família');code(details.appearance_code,'Cor/estampa')}
+  d.details=details;d.components=(b.components||[]).map(c=>{need(c.material_id,'Selecione um material existente');return {...(c.id?{id:c.id}:{}),material_id:c.material_id,quantity:decimal(c.quantity,'Quantidade')}});
+  d.kit_items=(b.kit_items||[]).map(k=>({product_id:uuid(k.product_id),quantity:decimal(k.quantity,'Quantidade do kit',.000001)}));need((details.kind==='kit')===Boolean(d.kit_items.length),'Selecione componentes para o kit');need(new Set(d.kit_items.map(k=>k.product_id)).size===d.kit_items.length,'Componente repetido no kit');
+  d.links=(b.marketplace_links||[]).map(l=>{const x={...l};for(const k of ['channel','listing_id','variation_id'])x[k]=String(l[k]||'').trim();need(x.channel&&x.listing_id,'Canal e anúncio são obrigatórios');return x});return d;
+ }
+ const shape=async(d,key,name,id,version)=>({product:{...Object.fromEntries(PRODUCT.map(f=>[f,d[f]??null])),id,version},details:d.details,materials:await Promise.all(d.components.map(async(c,i)=>({...c,id:c.id||await derived(key,`${name}-material-${i}`),position:i}))),kit_items:d.kit_items,links:d.links});
+ async function saveProduct(b,key){
+  const d=normalProduct(b),id=b.id?uuid(b.id):await derived(key,'product');need(b.id||!d.sku,'Novos produtos recebem SKU automático.');
+  const p=await shape(d,key,'product',id,b.id?b.version:null);if(!b.id)p.product.sku=null;
+  const r=await rpc('icomm_sku_save_product_v2',{w:workspace(),request_id:key,request_hash:await hex(JSON.stringify(p)),expected_revision:await revision(),...p});
+  return (await enrich(await get('icomm_products',mine({select:productColumns,id:'eq.'+r.id}))))[0];
+ }
+ async function bulk(b,key){
+  need(Array.isArray(b.items)&&b.items.length>=1&&b.items.length<=100,'Informe de 1 a 100 produtos por lote');need(!b.items.some(i=>i.id||i.sku),'O lote aceita apenas novos produtos sem SKU.');const items=b.items.map(normalProduct);
+  if(b.preview===true)return {count:items.length,items:items.map(x=>({description:x.description,details:x.details})),message:'A numeração definitiva será atribuída somente ao confirmar.'};
+  const payload=await Promise.all(items.map(async(d,i)=>{const p=await shape(d,key,'bulk-'+i,await derived(key,'bulk-'+i),null);p.product.sku=null;return p}));
+  return rpc('icomm_sku_bulk_v2',{w:workspace(),request_id:key,request_hash:await hex(JSON.stringify(payload)),expected_revision:await revision(),items:payload});
+ }
+ const skuPage=(p,offset=Number(p.get('offset'))||0)=>rpc('icomm_sku_page_v2',{w:workspace(),search_text:String(p.get('search')||'').slice(0,100),state:p.get('status')||'all',page_offset:offset,family:p.get('family')||'',appearance:p.get('appearance')||'',date_from:p.get('date_from')||null,date_to:p.get('date_to')||null,direction:p.get('direction')||'desc',page_limit:Number(p.get('limit'))||50});
+ const history=id=>all('icomm_audit_log',mine({select:'id,action,entity,entity_id,before_json::text,after_json::text,actor_id,created_at,origin',entity_id:'eq.'+uuid(id),order:'created_at.desc'}));
+ async function dictionary(kind,b){const item_code=code(b.code,'Código');need(b.active===undefined||typeof b.active==='boolean','Status inválido.');return rpc('icomm_sku_dictionary_save',{w:workspace(),kind,item_code,item_name:String(b.name||'').trim(),item_type:b.type||'color',item_active:b.active??true,expected_version:b.version??null})}
+ const skuRows=async p=>{const rows=[];for(;;){const page=await skuPage(p,rows.length);need(page.matches<=50000,'A exportação possui mais de 50.000 SKUs. Aplique filtros e exporte em partes.');rows.push(...page.rows);if(rows.length>=page.matches||!page.rows.length)return rows}};
+ // EAN
+ const prefix=v=>{need(/^\d{8}$/.test(String(v||'')),'Informe um prefixo GS1 de 8 dígitos.');return String(v)},ean=base=>base+((10-[...base].reduce((s,d,i)=>s+Number(d)*(i%2?3:1),0)%10)%10);
+ const eanList=p=>{const term=String(p.get('search')||'').trim(),st=p.get('status')||'all',start_at=Number(p.get('offset')||0);need(['all','free','used'].includes(st)&&term.length<=100,'Filtro de EAN inválido.');need(Number.isInteger(start_at)&&start_at>=0&&start_at<=1e6,'Página inválida.');return {term,state:st,start_at}};
+ async function eanWrite(path,b){
+  const w=workspace();need(['owner','editor'].includes(await rpc('icomm_role',{w})),'Seu acesso permite apenas consultar os códigos EAN.',403);
+  if(path==='ean'){const pre=prefix(b.prefix),{start,quantity}=b;need(Number.isInteger(start)&&start>=1&&start<=9999,'Informe um item inicial entre 1 e 9.999.');need(Number.isInteger(quantity)&&quantity>=1&&quantity<=200&&start+quantity<=10000,'Informe uma quantidade entre 1 e 200, sem passar do item 9.999.');return run('POST','icomm_ean_codes',{body:Array.from({length:quantity},(_,i)=>({workspace_id:w,code:ean(pre+String(start+i).padStart(4,'0'))})),prefer:'return=representation'})}
+  if(path==='ean/edit'){
+   const c=String(b.code||''),sku=String(b.sku??'').trim();need(/^\d{13}$/.test(c)&&ean(c.slice(0,12))===c,'EAN-13 inválido.');need(Number.isInteger(b.version)&&typeof b.used==='boolean'&&sku.length<=100,'Confira o SKU e a situação do código.');
+   const rows=await run('PATCH',q('icomm_ean_codes',mine({code:'eq.'+c,version:'eq.'+b.version,...(b.used?{}:{used:'eq.false'})})),{body:{sku,used:b.used},prefer:'return=representation'});need(rows.length,'O código mudou desde a consulta. Atualize a lista e tente novamente.',409);return rows[0];
+  }
+  if(path==='ean/series'){await rpc('icomm_prepare_ean_series',{w,prefix:prefix(b.prefix)});return {ready:true}}
+  const rows=await rpc('icomm_claim_ean',{w,prefix:prefix(b.prefix)});need(rows.length,'Nenhum código livre para este prefixo.',409);return rows[0];
+ }
+
+ // ---------------------------------------------------------------- arquivos para baixar
+ const csv=(heads,rows)=>{const cell=v=>{let t=String(v??'');if(/^[=+\-@\t\r]/.test(t)&&!/^-?\d+([.,]\d+)?$/.test(t))t="'"+t;return /[;"\n\r]/.test(t)?`"${t.replaceAll('"','""')}"`:t};return '\ufeff'+[heads,...rows].map(r=>r.map(cell).join(';')).join('\r\n')};
+ const skuColumns=['sku','number','description','family_code','family_name','appearance_code','appearance_name','appearance_type','brand','category','model','color','size','gtin','kind','status','issued_at','issued_by'];
+ const backupTables=['workspaces','memberships','materials','products','components','product_details','kit_items','marketplace_links','expenses','settings','financial_context','sku_registry','sku_families','sku_appearances','sku_aliases','ean_codes','product_unit_costs','channel_fees','sales_params','orders','order_items','payout_lines','audit_reviews','ad_campaigns','ad_daily','promotions','goals','sheets','audit_log'];
+ async function file(path,p){
+  if(path==='skus/export')return {name:'lt-gestao-skus.csv',text:csv(skuColumns,(await skuRows(p)).map(r=>skuColumns.map(c=>r[c]))),type:'text/csv'};
+  const entity=p.get('entity');
+  if(p.get('kind')==='csv'&&['materials','expenses'].includes(entity)){const heads=FIELDS[entity].filter(f=>f!=='source_cell');return {name:`lt-gestao-${entity==='materials'?'materiais':'despesas'}.csv`,text:csv(heads,(await list(entity)).map(r=>heads.map(h=>r[h]))),type:'text/csv'}}
+  const tables={};for(const t of backupTables){const w=workspace();tables[t]=await all('icomm_'+t,{select:'*',[t==='workspaces'?'id':'workspace_id']:'eq.'+w},500000).catch(error=>{if(error instanceof TypeError)throw error;return {erro:error.message}})}
+  const broken=Object.entries(tables).filter(([,v])=>!Array.isArray(v)).map(([k])=>k);need(!broken.length,'A cópia não ficou completa. Tente de novo em instantes.');
+  return {name:`lt-gestao-copia-${today()}.json`,text:JSON.stringify({formato:'lt-gestao-v1',criado_em:now().toISOString(),tabelas:tables}),type:'application/json'};
+ }
+
+ // ---------------------------------------------------------------- rotas
+ async function handle(path,method,body,key){
+  const [route,text]=path.split('?'),p=new URLSearchParams(text||''),write=method==='POST',b=body||{};
+  if(route==='config')return {background_jobs:false,storage_origin:''};
+  if(route==='auth/login'){
+   const user=String(b.email||'').trim().toLowerCase();need(user&&b.password,'Informe usuário e senha.');const r=await auth('token?grant_type=password',{email:user.includes('@')?user:user+suffix,password:String(b.password)});
+   need(r.status!==429,'Muitas tentativas. Aguarde alguns minutos.');if(r.status>=500)throw new TypeError('rede');need(r.ok,'Usuário ou senha incorretos.');keep(r.data);return {authenticated:true};
+  }
+  if(route==='auth/logout'){const s=load('lt-sessao');if(s)await auth('logout?scope=local',{},s.access_token).catch(()=>{});save('lt-sessao',null);save('lt-loja',null);return {signed_out:true}}
+  if(route==='auth/session'||route==='auth/workspace'){
+   await token();if(write&&b.create===true){const id=await rpc('icomm_bootstrap',{workspace_name:clean(b.name,'Nome',150)});save('lt-loja',id);return {workspace_id:id}}
+   const workspaces=await get('icomm_workspaces',{select:'id,name,revision',order:'created_at'});
+   if(write){need(workspaces.some(w=>w.id===b.id),'Operação não autorizada.',403);save('lt-loja',b.id);return {workspace_id:b.id}}
+   let chosen=load('lt-loja');if(!workspaces.some(w=>w.id===chosen)){chosen=workspaces.length===1?workspaces[0].id:null;save('lt-loja',chosen)}
+   const s=load('lt-sessao');return {mode:'supabase',authenticated:true,email:s.email.endsWith(suffix)?s.email.slice(0,-suffix.length):s.email,user_id:s.user_id,workspace_id:chosen,workspaces};
+  }
+  const [area,name,...rest]=route.split('/');
+  if(area==='sales'&&!rest.length){if(write&&['connect','sync'].includes(name))return mercado(name);const f=(write?salesWrite:sales)[name];if(f)return f(write?b:p)}
+  if(area==='ops'){
+   if(name==='push')return push(method,b);if(name==='team')return write?saveTeam(b):team();
+   if(name==='olist'&&write)return opens((await service('notifica/api/olist/connect',{body:{}})).url,'https://accounts.tiny.com.br/','da Olist');
+   if(write&&name==='alerts')return saveAlerts(b);if(!write&&ops[name])return ops[name]();
+  }
+  if(route==='state')return state();if(route==='catalog/page')return catalogPage(p);
+  if(route==='catalog/context'){const [m,pr]=await Promise.all([list('materials'),products()]);return {materials:m,products:pr}}
+  if(method==='DELETE')return remove(area,name,b.version,key);
+  if(write&&route==='products')return saveProduct(b,key);if(write&&['materials','expenses'].includes(route))return saveSimple(route,b,key);
+  if(write&&route==='finance'){const c=(await list('financial_context'))[0];need(c,'Contexto financeiro não encontrado');await mutate(key,[{entity:'financial_context',action:'update',id:c.id,version:b.version,data:{revenue:decimal(b.revenue,'Faturamento')}}]);return (await state()).finance}
+  if(area==='skus'){
+   if(name==='dictionaries')return rpc('icomm_sku_dictionaries',{w:workspace()});if(name==='page')return skuPage(p);if(name==='history')return history(p.get('product_id'));
+   if(name==='detail'){const id=uuid(p.get('product_id')),[row,log]=await Promise.all([get('icomm_products',mine({select:productColumns,id:'eq.'+id})),history(id)]);need(row.length,'Produto não encontrado nesta operação.');return {product:(await enrich(row))[0],history:log}}
+   if(name==='diagnosis'){const [pr,rows]=await Promise.all([all('icomm_products',mine({select:'id,sku,description',deleted_at:'is.null',order:'id'})),skuRows(new URLSearchParams())]),linked=new Set(rows.map(r=>r.product_id));return {products:pr.length,without_sku:pr.filter(x=>!linked.has(x.id)).map(({id,description})=>({id,description})),legacy:pr.filter(x=>/^P\d{7}$/.test(x.sku)).map(x=>({sku:x.sku,product_id:x.id})),duplicate_skus:[],message:'Diagnóstico somente leitura. Nenhum código existente foi alterado.'}}
+   if(write&&name==='status'){const args={product_id:uuid(b.product_id),status:b.status};return rpc('icomm_sku_status',{w:workspace(),request_id:key,request_hash:await hex(JSON.stringify(args)),...args})}
+   if(write&&name==='bulk')return bulk(b,key);if(write&&(name==='families'||name==='appearances'))return dictionary(name==='families'?'family':'appearance',b);
+  }
+  if(area==='ean'){
+   if(write)return eanWrite(route,b);const f=eanList(p);
+   if(name==='series')return rpc('icomm_read_ean_series',{w:workspace(),prefix:prefix(p.get('prefix')),...f});
+   if(!name){const rows=await rpc('icomm_list_ean?order=code',{w:workspace(),...f});return {rows:rows.slice(0,50),more:rows.length>50}}
+  }
+  throw new Problem('Esta função não está disponível nesta versão.',404);
+ }
+ // Mesmo formato de resposta do servidor, para o resto do aplicativo não notar a diferença.
+ async function respond(path,method='GET',body,key=crypto.randomUUID()){
+  try{const data=await handle(path,method,body,key);return {ok:true,status:200,json:async()=>data}}
+  catch(error){if(error instanceof TypeError)throw error;const known=translate(error);if(!(known instanceof Problem))throw error;return {ok:false,status:known.status,json:async()=>({error:known.message})}}
+ }
+ return {respond,file};
+}
+
+const config=globalThis.window?.LT_NUVEM;
+export const cloud=config?.url?createCloud(config):null;

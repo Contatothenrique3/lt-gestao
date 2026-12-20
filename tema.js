@@ -1,0 +1,8 @@
+// Roda antes do desenho da página, para não piscar claro no modo escuro.
+(()=>{
+ const root=document.documentElement,system=matchMedia('(prefers-color-scheme: dark)'),read=()=>{try{return localStorage.getItem('lt-tema')||'auto'}catch{return 'auto'}};
+ let chosen=read();
+ const apply=()=>{const dark=chosen==='dark'||(chosen==='auto'&&system.matches);root.dataset.theme=dark?'dark':'light'};
+ system.addEventListener('change',apply);apply();
+ window.ltTema={get:()=>chosen,set:value=>{chosen=value;try{localStorage.setItem('lt-tema',value)}catch{/* vale só até fechar */}apply()}};
+})();

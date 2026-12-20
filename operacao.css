@@ -1,0 +1,40 @@
+.ops-status{margin:-8px 0 16px;color:var(--muted);font-size:14px}
+.ops-status.is-bad{color:var(--loss);font-weight:600}
+.ops-three{grid-template-columns:repeat(3,minmax(0,1fr))}
+.metric.is-bad strong{color:var(--loss)}
+.ops-count{display:inline-block;min-width:26px;margin-left:6px;padding:1px 7px;border-radius:4px;background:var(--ground);font:600 15px/1.5 "Hanken",sans-serif;text-align:center}
+.ops-muted{color:var(--muted)}
+.ops-due{font-weight:550}.ops-due.late{color:var(--loss)}.ops-due.today{color:var(--warn)}.ops-due.normal{font-weight:400}
+tr.ops-late td:first-child{box-shadow:inset 4px 0 var(--loss)}
+tr.ops-today td:first-child{box-shadow:inset 4px 0 #dcb74c}
+.ops-feed{list-style:none;margin:0;padding:0}
+.ops-feed li{display:flex;justify-content:space-between;gap:18px;padding:14px 24px;border-bottom:1px solid var(--line)}
+.ops-feed li:last-child{border:0}
+.ops-feed strong{font-weight:600}.ops-feed p{color:var(--muted);font-size:14px}
+.ops-side{text-align:right;white-space:nowrap}.ops-side b{display:block;font-weight:600;font-variant-numeric:tabular-nums}.ops-side time{color:var(--muted);font-size:14px}
+.ops-switch{display:flex;gap:12px;align-items:center;min-height:44px;margin:0;font-weight:400;cursor:pointer}
+/* Para hoje, no alto da tela inicial */
+.today{margin-bottom:38px}
+.today-cells{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));background:var(--paper);border:1px solid var(--line);border-radius:8px}
+.today-cells a{display:flex;flex-wrap:wrap;gap:2px 10px;align-items:baseline;padding:16px 20px;border-left:1px solid var(--line);color:var(--ink);text-decoration:none}
+.today-cells a:first-child{border-left:0}
+.today-cells a:hover{background:var(--ground)}
+.today-cells b{font:680 34px/1 var(--display);letter-spacing:-.02em}
+.today-cells .is-bad b{color:var(--loss)}
+.today-cells span{color:var(--muted)}
+.today>p{margin-top:10px;color:var(--muted)}
+.nav-badge{display:inline-block;min-width:20px;margin-left:7px;padding:0 6px;border-radius:10px;background:var(--lilac);color:var(--ink);font:650 13px/20px "Hanken",sans-serif;text-align:center}
+.nav-badge.is-bad{background:var(--loss);color:#fff}
+.mobile-navigation a{position:relative}
+.mobile-navigation .nav-badge{position:absolute;top:4px;left:calc(50% + 5px);margin:0;min-width:18px;padding:0 5px;font-size:12px;line-height:18px}
+.mobile-navigation .nav-badge:not(.is-bad){background:var(--brand);color:#fff}
+@media(max-width:1080px){.today-cells{grid-template-columns:repeat(6,minmax(0,1fr))}.today-cells a{grid-column:span 2}.today-cells a:nth-child(n+4){grid-column:span 3;border-top:1px solid var(--line)}.today-cells a:nth-child(4){border-left:0}.ops-three .metric:nth-child(n){border-top:0}.ops-three .metric+.metric{border-left:1px solid var(--line)}}
+@media(max-width:760px){
+ .mobile-navigation{grid-template-columns:repeat(6,minmax(0,1fr))!important;padding-left:2px;padding-right:2px}.mobile-navigation a{font-size:12.5px!important}
+ .today{margin-bottom:28px}.today-cells a{flex-direction:column;padding:12px 14px}.today-cells b{font-size:29px}.today-cells span{font-size:14px;line-height:1.25}
+ .ops-three .metric{padding:12px}.ops-feed li{padding:13px 18px}
+}
+:is(#orders-view,#stock-view)>.tabs{border-bottom:1px solid var(--line);margin-bottom:14px}
+:is(#orders-view,#stock-view)>.ops-status{margin-top:0}
+@media(min-width:761px){#orders-view table{table-layout:fixed;min-width:760px}#orders-view th:nth-child(1){width:20%}#orders-view th:nth-child(2){width:25%}#orders-view th:nth-child(3){width:25%}}
+@media(max-width:760px){tr.ops-late td:first-child,tr.ops-today td:first-child{box-shadow:none}tr.ops-late{box-shadow:inset 4px 0 var(--loss)}tr.ops-today{box-shadow:inset 4px 0 #dcb74c}}
