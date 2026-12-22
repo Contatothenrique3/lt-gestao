@@ -231,13 +231,19 @@ export function createCloud({url,key,domain='notifica.local',fetch=globalThis.fe
   const kits=await some('icomm_kit_items','kit_id',ids,{select:'kit_id,component_id,quantity::text',order:'kit_id,component_id'}),childIds=[...new Set(kits.map(k=>k.component_id).filter(id=>!ids.includes(id)))];
   const children=childIds.length?await some('icomm_products','id',childIds,{select:productColumns,deleted_at:'is.null',order:'id'}):[],allIds=[...ids,...children.map(c=>c.id)];
   const [details,components,links]=await Promise.all([some('icomm_product_details','product_id',allIds,{select:DETAILS,order:'product_id'}),some('icomm_components','product_id',allIds,{select:'id,product_id,material_id,quantity::text,position',order:'product_id,position'}),some('icomm_marketplace_links','product_id',ids,{select:'*',order:'id'})]);
+  // Custo informado em Vendas e lucro (o mais recente até hoje) e estoque real da Olist pelo SKU.
+  const skus=[...new Set([...records,...children].map(p=>p.sku).filter(Boolean))];
+  const [unitRows,olistRows]=await Promise.all([some('icomm_product_unit_costs','product_id',allIds,{select:'product_id,valid_from,cost::text',valid_from:'lte.'+new Date().toISOString().slice(0,10),order:'product_id,valid_from.desc'}).catch(()=>[]),skus.length?all('stock',{select:'sku,disponivel::text',sku:`in.(${skus.map(x=>'"'+String(x).replace(/"/g,'')+'"').join(',')})`}).catch(()=>[]):[]]);
+  const unitCost=new Map();for(const r of unitRows)if(!unitCost.has(r.product_id))unitCost.set(r.product_id,Number(r.cost));
+  const olistStock=new Map();for(const r of olistRows)olistStock.set(r.sku,Math.max(olistStock.get(r.sku)??-Infinity,Number(r.disponivel)||0));
   const materialIds=[...new Set(components.map(c=>c.material_id))],materials=new Map((materialIds.length?await some('icomm_materials','id',materialIds,{select:'id,sku,description,cost::text',order:'id'}):[]).map(m=>[m.id,m]));
   const by=new Map([...records,...children].map(p=>{const d=details.find(x=>x.product_id===p.id);const {olist_payload,...rest}=d||{};return [p.id,{...p,details:d?{...rest,olist:olist_payload||{}}:{},components:components.filter(c=>c.product_id===p.id),kit_items:kits.filter(k=>k.kit_id===p.id).map(k=>({product_id:k.component_id,quantity:k.quantity})),marketplace_links:links.filter(l=>l.product_id===p.id)}]}));
   const priced=lines=>lines.map(l=>{const m=materials.get(l.material_id)||{};return {...l,sku:m.sku,description:m.description,unit_cost:m.cost,total:String(Number(m.cost||0)*Number(l.quantity))}});
   return ids.map(id=>{
    const p=by.get(id),kit=p.details.kind==='kit',parts=kit?p.kit_items.flatMap(k=>(by.get(k.product_id)?.components||[]).map(c=>({...c,quantity:String(Number(c.quantity)*Number(k.quantity))}))):p.components,lines=priced(parts);
-   const cube=Number(p.height||0)*Number(p.width||0)*Number(p.length||0)/6000,stock=x=>Number(by.get(x)?.details?.stock_quantity||0);
-   return {...p,components:kit?p.components:lines,cost:String(Number(sum(lines,'total').toFixed(6))),cubic_weight:String(cube),shipping_weight:String(Math.max(Number(p.weight||0)/1000,cube)),available_stock:String(kit?Math.min(...p.kit_items.map(k=>Math.floor(stock(k.product_id)/Number(k.quantity)))):stock(id))};
+   const cube=Number(p.height||0)*Number(p.width||0)*Number(p.length||0)/6000,stock=x=>{const q=by.get(x);return olistStock.has(q?.sku)?olistStock.get(q.sku):Number(q?.details?.stock_quantity||0)};
+   const composed=Number(sum(lines,'total').toFixed(6)),informed=kit?(p.kit_items.every(k=>unitCost.has(k.product_id))?p.kit_items.reduce((t,k)=>t+unitCost.get(k.product_id)*Number(k.quantity),0):null):unitCost.get(id)??null,cost=unitCost.has(id)?unitCost.get(id):composed||informed||0;
+   return {...p,components:kit?p.components:lines,cost:String(Number(Number(cost).toFixed(6))),cost_source:unitCost.has(id)?'informed':composed?'materials':informed?'informed':'none',cubic_weight:String(cube),shipping_weight:String(Math.max(Number(p.weight||0)/1000,cube)),available_stock:String(kit?Math.min(...p.kit_items.map(k=>Math.floor(stock(k.product_id)/Number(k.quantity)))):stock(id))};
   });
  }
  const products=async()=>enrich(await all('icomm_products',mine({select:productColumns,deleted_at:'is.null',order:'created_at,id'})));
