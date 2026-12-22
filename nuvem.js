@@ -5,7 +5,7 @@ import {readSheet} from './leitor.js';
 
 const PAGE=1000,CHANNELS=['ML','SHOPEE','TIKTOK'],COMPLETE=['OK','Prejuízo','Abaixo do mínimo'],SETTLED=['Conferido','A receber','Cancelado'];
 const PENDING=[0,1,3,4,7,8],ORDER='id,numero,situacao,valor,canal,cliente,criado_em,data_limite',EVENT='id,kind,title,body,data,created_at';
-const FLAGS=['notify_sales','notify_cancel','notify_low_stock','notify_out_of_stock','notify_pending','notify_ads_hour','notify_low_margin','use_product_minimum'];
+const FLAGS=['notify_sales','notify_cancel','notify_low_stock','notify_out_of_stock','notify_pending','notify_ads_hour','notify_low_margin','notify_promo_end','use_product_minimum'];
 const LIMITS={low_stock_threshold:['Estoque baixo',0,100000],min_sale_value:['Vendas a partir de',0,1000000],pending_remind_hours:['Resumo a cada',1,24]};
 const DETAILS='product_id,parent_id,kind,brand,category,model,color,size,gtin,supplier,supplier_code,stock_quantity::text,status,family_code,appearance_code,dominant_color_code,olist_payload';
 const PRODUCT=['sku','description','height','width','length','weight','source_row'],FIELDS={materials:['sku','category','description','cost'],expenses:['category','description','amount','source_cell'],financial_context:['revenue']};
