@@ -149,3 +149,11 @@
 :root[data-theme=dark] .bars path.is-best{fill:#3ba584}:root[data-theme=dark] .bar i{background:#3ba584}
 :root[data-theme=dark] .btn.danger{border-color:#8a3d4b}
 .theme-choice input{flex:none;width:20px;height:20px;min-height:0;margin:0;accent-color:var(--brand)}
+
+/* Concorrentes e horário por canal */
+.rival-fields{grid-template-columns:repeat(4,minmax(0,1fr));align-items:start}
+.rival-fields .full{grid-column:1/-1}
+.hours-channels{margin:6px 0 10px}
+.sheet-period{margin:12px 0;max-width:520px}
+@media(max-width:1000px){.rival-fields{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:560px){.rival-fields{grid-template-columns:minmax(0,1fr)}}

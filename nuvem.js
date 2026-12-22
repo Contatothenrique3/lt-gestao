@@ -5,7 +5,7 @@ import {readSheet} from './leitor.js';
 
 const PAGE=1000,CHANNELS=['ML','SHOPEE','TIKTOK'],COMPLETE=['OK','Prejuízo','Abaixo do mínimo'],SETTLED=['Conferido','A receber','Cancelado'];
 const PENDING=[0,1,3,4,7,8],ORDER='id,numero,situacao,valor,canal,cliente,criado_em,data_limite',EVENT='id,kind,title,body,data,created_at';
-const FLAGS=['notify_sales','notify_cancel','notify_low_stock','notify_out_of_stock','notify_pending','notify_ads_hour','use_product_minimum'];
+const FLAGS=['notify_sales','notify_cancel','notify_low_stock','notify_out_of_stock','notify_pending','notify_ads_hour','notify_low_margin','use_product_minimum'];
 const LIMITS={low_stock_threshold:['Estoque baixo',0,100000],min_sale_value:['Vendas a partir de',0,1000000],pending_remind_hours:['Resumo a cada',1,24]};
 const DETAILS='product_id,parent_id,kind,brand,category,model,color,size,gtin,supplier,supplier_code,stock_quantity::text,status,family_code,appearance_code,dominant_color_code,olist_payload';
 const PRODUCT=['sku','description','height','width','length','weight','source_row'],FIELDS={materials:['sku','category','description','cost'],expenses:['category','description','amount','source_cell'],financial_context:['revenue']};
@@ -114,13 +114,13 @@ export function createCloud({url,key,domain='notifica.local',fetch=globalThis.fe
    return {summary:{expected:sum(compared,'expected'),received:sum(compared,'received'),difference:sum(compared,'difference'),compared:compared.length,waiting:rows.filter(r=>r.finding==='A receber').length,issues:issues.length,open:issues.filter(r=>['open','claimed'].includes(r.review_status)).length},rows};
   },
   async ads(p){
-   const [a,b]=period(p),w=workspace(),[rows,hours]=await Promise.all([rpc('icomm_ads_report',{w,date_from:a,date_to:b}),rpc('icomm_ad_hours',{w})]),spend=sum(rows,'spend'),revenue=sum(rows,'revenue');
+   const [a,b]=period(p),w=workspace(),[rows,...byChannel]=await Promise.all([rpc('icomm_ads_report',{w,date_from:a,date_to:b}),...CHANNELS.map(c=>rpc('icomm_channel_hours',{w,channel_code:c}))]),hours=Object.fromEntries(CHANNELS.map((c,i)=>[c,byChannel[i]])),spend=sum(rows,'spend'),revenue=sum(rows,'revenue');
    return {summary:{spend,revenue,acos:revenue?spend/revenue:null,roas:spend?revenue/spend:null,losing:rows.filter(r=>['Dá prejuízo','Gastou sem vender'].includes(r.situation)).length,includes_organic:rows.some(r=>r.includes_organic)},rows,hours};
   },
   promotions:async()=>({rows:await rpc('icomm_promotions_report',{w:workspace()})}),
   setup,
   async pricing(){
-   const since=shift(today(),-60),[s,rows,sold]=await Promise.all([setup(),orderProfit(since,today(),{select:'status,goods,fees_confirmed,shipping,ordered_at,external_id',channel:'eq.ML'}),all('icomm_order_items',mine({select:'channel,external_id,position,sku,title,quantity,unit_price,icomm_orders!inner(ordered_at,status)',channel:'in.(SHOPEE,TIKTOK)','icomm_orders.status':'eq.paid','icomm_orders.ordered_at':from(since),order:'external_id,position'}))]),current=s.params.find(x=>x.valid_from<=today())||{};
+   const since=shift(today(),-60),[s,rows,sold]=await Promise.all([setup(),orderProfit(since,today(),{select:'status,goods,fees_confirmed,shipping,ordered_at,external_id',channel:'eq.ML'}),all('icomm_order_items',mine({select:'channel,external_id,position,sku,title,quantity,unit_price,icomm_orders!inner(ordered_at,status)',channel:'in.(ML,SHOPEE,TIKTOK)','icomm_orders.status':'eq.paid','icomm_orders.ordered_at':from(since),order:'external_id,position'}))]),current=s.params.find(x=>x.valid_from<=today())||{};
    const paid=rows.filter(r=>r.status==='paid'&&Number(r.goods)>0),fees=paid.filter(r=>r.fees_confirmed!==null),ships=paid.filter(r=>r.shipping!==null);
    return {costs:s.costs,fees:s.fees,recent:lastPrices(sold),ml:{fee:fees.length?sum(fees,'fees_confirmed')/sum(fees,'goods'):null,shipping:ships.length?sum(ships,'shipping')/ships.length:null},tax:current.tax??null,ads:current.ads??null,min_margin:current.min_margin??null};
   },
@@ -129,6 +129,7 @@ export function createCloud({url,key,domain='notifica.local',fetch=globalThis.fe
    const t=today(),first=t.slice(0,8)+'01',[orders,rows]=await Promise.all([orderProfit(first,t,{select:'status,revenue,ordered_at,external_id'}),get('icomm_goals',mine({select:'revenue',month:'eq.'+first}))]),valid=orders.filter(o=>o.status!=='cancelled');
    return {month:first,today:t,goal:rows[0]?.revenue??null,sold:sum(valid,'revenue'),orders:valid.length};
   },
+  competitors:async()=>({rows:await all('icomm_competitors',mine({select:'id,product_id,channel,competitor,price,url,note,seen_on,created_at',order:'seen_on.desc,created_at.desc'}))}),
   sheets:async()=>({sheets:await get('icomm_sheets',mine({select:'id,channel,kind,filename,rows,created_at',order:'created_at.desc',limit:20}))}),
  };
  const saveCost=async b=>{
@@ -136,7 +137,15 @@ export function createCloud({url,key,domain='notifica.local',fetch=globalThis.fe
   const before=await get('icomm_product_unit_costs',mine({select:'cost',product_id:'eq.'+product_id,valid_from:'eq.'+valid_from}));
   await upsert('icomm_product_unit_costs',{product_id,valid_from,cost},'workspace_id,product_id,valid_from');return {saved:true,previous:before[0]?String(before[0].cost):null};
  };
+ const competitorRow=b=>{
+  const competitor=String(b.competitor??'').trim(),url=String(b.url??'').trim(),note=String(b.note??'').trim();
+  need(CHANNELS.includes(b.channel),'Escolha a plataforma.');need(competitor&&competitor.length<=120,'Informe a loja concorrente (até 120 letras).');
+  need(!url||(url.length<=500&&/^https:\/\/\S+$/.test(url)),'O link precisa começar com https://.');need(note.length<=300,'Anotação: até 300 letras.');
+  return {product_id:uuid(b.product_id),channel:b.channel,competitor,price:number(b.price,'Preço do concorrente',.01,999999.99),url,note,seen_on:day(b.seen_on||today(),'Visto em')};
+ };
  const salesWrite={
+  async competitor(b){const row=competitorRow(b);await run('POST','icomm_competitors',{body:{workspace_id:workspace(),...row},prefer:'return=minimal'});return {saved:true}},
+  async 'competitor-delete'(b){need((await run('DELETE',q('icomm_competitors',mine({id:'eq.'+uuid(b.id)})),{prefer:'return=representation'})).length,'Seu acesso permite apenas consultar.',403);return {removed:true}},
   cost:saveCost,
   async 'cost-undo'(b){if(b.previous!==null&&b.previous!==undefined)return saveCost({...b,cost:b.previous});await run('DELETE',q('icomm_product_unit_costs',mine({product_id:'eq.'+uuid(b.product_id),valid_from:'eq.'+day(b.valid_from,'Vale desde')})));return {saved:true}},
   async params(b){await upsert('icomm_sales_params',{valid_from:day(b.valid_from,'Vale desde'),tax:number(b.tax,'Imposto',0,1,true),ads:number(b.ads,'Anúncios',0,1,true)??0,min_margin:number(b.min_margin,'Margem mínima',-1,1,true),payout_days:Math.trunc(number(b.payout_days,'Prazo do repasse',1,120)),audit_tolerance:number(b.audit_tolerance,'Tolerância',0,1e6)},'workspace_id,valid_from');return {saved:true}},
@@ -148,9 +157,10 @@ export function createCloud({url,key,domain='notifica.local',fetch=globalThis.fe
   async goal(b){await upsert('icomm_goals',{month:day(b.month,'Mês').slice(0,8)+'01',revenue:number(b.revenue,'Meta',.01,1e9)},'workspace_id,month');return {saved:true}},
   async sheet(b){
    let bytes;try{bytes=Uint8Array.from(atob(String(b.content||'')),c=>c.charCodeAt(0))}catch{throw new Problem('O arquivo não chegou inteiro. Envie de novo.')}
-   const {info,rows}=await readSheet(b.kind,b.channel,bytes,b.mapping);if(b.save!==true)return info;
+   const {info,rows}=await readSheet(b.kind,b.channel,bytes,b.mapping,{filename:String(b.filename||''),period:b.period||null});if(b.save!==true)return info;
    need(rows.length,'Nenhuma linha pôde ser lida. Confira as colunas escolhidas.');
-   return rpc(b.kind==='orders'?'icomm_sheet_orders':'icomm_sheet_payouts',{w:workspace(),channel_code:b.channel,file:String(b.filename||'').slice(0,200),[b.kind==='orders'?'orders':'lines']:rows});
+   const [name,key]={orders:['icomm_sheet_orders','orders'],payouts:['icomm_sheet_payouts','lines'],ads:['icomm_sheet_ads','rows']}[b.kind];
+   return rpc(name,{w:workspace(),channel_code:b.channel,file:String(b.filename||'').slice(0,200),[key]:rows});
   },
   'sheet-undo':async b=>({removed:await rpc('icomm_sheet_undo',{w:workspace(),sheet:uuid(b.id)})}),
  };
@@ -305,7 +315,7 @@ export function createCloud({url,key,domain='notifica.local',fetch=globalThis.fe
  // ---------------------------------------------------------------- arquivos para baixar
  const csv=(heads,rows)=>{const cell=v=>{let t=String(v??'');if(/^[=+\-@\t\r]/.test(t)&&!/^-?\d+([.,]\d+)?$/.test(t))t="'"+t;return /[;"\n\r]/.test(t)?`"${t.replaceAll('"','""')}"`:t};return '\ufeff'+[heads,...rows].map(r=>r.map(cell).join(';')).join('\r\n')};
  const skuColumns=['sku','number','description','family_code','family_name','appearance_code','appearance_name','appearance_type','brand','category','model','color','size','gtin','kind','status','issued_at','issued_by'];
- const backupTables=['workspaces','memberships','materials','products','components','product_details','kit_items','marketplace_links','expenses','settings','financial_context','sku_registry','sku_families','sku_appearances','sku_aliases','ean_codes','product_unit_costs','channel_fees','sales_params','orders','order_items','payout_lines','audit_reviews','ad_campaigns','ad_daily','promotions','goals','sheets','audit_log'];
+ const backupTables=['workspaces','memberships','materials','products','components','product_details','kit_items','marketplace_links','expenses','settings','financial_context','sku_registry','sku_families','sku_appearances','sku_aliases','ean_codes','product_unit_costs','channel_fees','sales_params','orders','order_items','payout_lines','audit_reviews','ad_campaigns','ad_daily','promotions','goals','sheets','competitors','audit_log'];
  async function file(path,p){
   if(path==='skus/export')return {name:'lt-gestao-skus.csv',text:csv(skuColumns,(await skuRows(p)).map(r=>skuColumns.map(c=>r[c]))),type:'text/csv'};
   const entity=p.get('entity');

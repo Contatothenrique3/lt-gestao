@@ -4,7 +4,7 @@ const all=[
  {label:'Pedidos',glyph:'Truck',badge:'orders',routes:[['orders','Pedidos']]},
  {label:'Vendas',glyph:'ChartColumn',routes:[['sales','Vendas e lucro']]},
  {label:'Produtos',glyph:'Package',badge:'stock',routes:[['stock','Estoque'],['products','Produtos'],['materials','Materiais'],['skus','SKUs'],['ean','Códigos EAN']]},
- {label:'Preços',glyph:'Calculator',routes:[['price','Calcular preço'],['finance','Despesas'],['pricing','Simulador da planilha'],['reports','Simulações']]},
+ {label:'Preços',glyph:'Calculator',routes:[['price','Calcular preço'],['competitors','Concorrentes'],['finance','Despesas'],['pricing','Simulador da planilha'],['reports','Simulações']]},
  {label:'Ajustes',glyph:'Settings',routes:[['settings','Configurações'],['alerts','Avisos'],['team','Equipe'],['import','Planilha ICOMM']]}
 ];
 // Hospedado só como página, as telas que dependem do motor da planilha antiga ficam de fora.

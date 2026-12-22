@@ -23,6 +23,17 @@ export const FIELDS={
   external_id:['Número do pedido',false,['order/adjustment id','order id','id do pedido','id do pedido/ajuste','nº do pedido','numero do pedido','pedido']],
   kind:['Tipo de lançamento',false,['type','tipo','transaction type','tipo de transacao']],
   description:['Descrição',false,['description','descricao','motivo']],
+ },
+ ads:{
+  campaign:['Campanha ou anúncio',true,['nome do anuncio','ad name','campaign name','nome da campanha','campanha','anuncio','nome']],
+  campaign_id:['Código da campanha',false,['campaign id','id da campanha','id do anuncio','ad id','codigo da campanha','id do produto','product id','item id']],
+  day:['Dia',false,['date','data','dia','day']],
+  spend:['Valor gasto',true,['despesas','despesa','gasto','valor gasto','cost','spend','investimento','custo total','total cost','custo']],
+  revenue:['Vendas pelo anúncio (R$)',false,['gmv','receita','gross revenue','receita bruta','vendas (r$)','valor das vendas','faturamento','revenue']],
+  orders:['Pedidos pelo anúncio',false,['conversoes','pedidos','orders','sku orders','orders (sku)','vendas por publicidade','conversions','itens vendidos']],
+  impressions:['Impressões',false,['impressoes','impressions','exibicoes']],
+  clicks:['Cliques',false,['cliques','clicks']],
+  status:['Situação',false,['status','estado','situacao']],
  }};
 const plain=v=>String(v??'').normalize('NFD').replace(/[^\x00-\x7f]/g,'').replace(/\s+/g,' ').trim().toLowerCase();
 const blank=v=>v===null||v===undefined||v==='';
@@ -119,6 +130,8 @@ function numbers(values){
   if(!/^(\d+\.?\d*|\.\d+)$/.test(t))return null;return negative?-Number(t):Number(t);
  };
 }
+// Contagem (impressões, cliques, pedidos): "12.300" é doze mil e trezentos, nunca 12,3.
+function counts(values){const base=numbers(values);return v=>typeof v==='string'&&/^\s*\d{1,3}(?:[.,]\d{3})+\s*$/.test(v)?Number(v.replace(/\D/g,'')):base(v)}
 const two=n=>String(n).padStart(2,'0');
 function dates(values){
  const parts=values.filter(v=>!(v instanceof Date)).map(v=>String(v??'').match(/^\s*(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})/)).filter(Boolean),big=i=>parts.filter(m=>Number(m[i])>12).length,monthFirst=big(2)>big(1);
@@ -137,17 +150,38 @@ function identity(v){
 }
 const orderStatus=v=>{const t=plain(v);return t.includes('cancel')?'cancelled':['unpaid','nao pago','a pagar','aguardando pagamento','pagamento pendente'].some(x=>t.includes(x))?'pending':'paid'};
 const payoutKind=(v,order)=>{const t=plain(v);for(const [kind,words] of [['refund',['refund','reembolso','devolu','estorno']],['ads',['ads','anuncio','gmv','publicidade']],['adjustment',['adjust','ajuste','compensa']],['sale',['order','pedido','venda','pagamento']]])if(words.some(w=>t.includes(w)))return kind;return order?'sale':'other'};
+const adStatus=v=>{const t=plain(v);return t.includes('paus')?'paused':['encerr','finaliz','conclu','ended','expir','stopp','inativ','closed'].some(x=>t.includes(x))?'ended':'active'};
+const isoDay=(y,m,d)=>{const t=new Date(Date.UTC(y,m-1,d));return t.getUTCFullYear()===y&&t.getUTCMonth()===m-1&&t.getUTCDate()===d?`${y}-${two(m)}-${two(d)}`:null};
+/** Período escrito acima do cabeçalho ou no nome do arquivo, quando a planilha não separa por dia. */
+function statedPeriod(rows,filename){
+ const found=[];
+ for(const v of [...rows.flat(),filename]){
+  if(v instanceof Date){if(!Number.isNaN(+v))found.push(isoDay(v.getUTCFullYear(),v.getUTCMonth()+1,v.getUTCDate()));continue}
+  for(const m of String(v??'').matchAll(/(?<!\d)(?:(\d{4})[/._-](\d{1,2})[/._-](\d{1,2})|(\d{1,2})[/.-](\d{1,2})[/.-](\d{4}))(?!\d)/g)){
+   const [y,mo,d]=m[1]?[m[1],m[2],m[3]]:Number(m[5])>12?[m[6],m[4],m[5]]:[m[6],m[5],m[4]],day=isoDay(Number(y),Number(mo),Number(d));if(day)found.push(day);
+  }
+ }
+ found.sort();return found.length>=2?[found[0],found.at(-1)]:null;
+}
+function typedPeriod(p){
+ const ok=v=>/^\d{4}-\d{2}-\d{2}$/.test(String(v??''))&&isoDay(...String(v).split('-').map(Number));if(!ok(p?.from)||!ok(p?.to))fail('Escolha as datas de início e fim da planilha.');
+ if(p.from>p.to)fail('A data final da planilha não pode ser antes da inicial.');if((Date.parse(p.to)-Date.parse(p.from))/864e5>400)fail('Escolha um período de até um ano.');
+ const tomorrow=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo'}).format(new Date(Date.now()+864e5));if(p.to>tomorrow)fail('A data final da planilha não pode ser no futuro.');
+ return [p.from,p.to];
+}
 const text=(v,limit=500)=>String(v??'').trim().slice(0,limit),round=(n,d)=>Number(n.toFixed(d)),hash=async t=>[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(t)))].map(x=>x.toString(16).padStart(2,'0')).join('').slice(0,40);
 
-export async function readSheet(kind,channel,bytes,mapping){
+export async function readSheet(kind,channel,bytes,mapping,{filename='',period=null}={}){
  if(!Object.hasOwn(FIELDS,kind))fail('Tipo de planilha inválido.');if(!['ML','SHOPEE','TIKTOK'].includes(channel))fail('Plataforma inválida.');
  const spec=FIELDS[kind],[rows,start]=locate(kind,await tables(bytes)),header=rows[start];
  if(!mapping)mapping=guess(kind,header);else if(Object.entries(mapping).some(([k,v])=>!Object.hasOwn(spec,k)||!Number.isInteger(v)||v<0||v>=header.length))fail('Coluna inválida.');
  const body=rows.slice(start+1).filter(r=>r.some(x=>!blank(x))),cell=(row,f)=>f in mapping?row[mapping[f]]??null:null,show=v=>v instanceof Date?v.toISOString().slice(0,16).replace('T',' '):text(v,40);
  const columns=header.map((h,i)=>({index:i,name:text(h,80)||`Coluna ${i+1}`,example:show(body.slice(1,6).map(r=>r[i]).find(x=>!blank(x)))})).filter((c,i)=>!blank(header[i]));
  const missing=Object.entries(spec).filter(([f,s])=>s[1]&&!(f in mapping)).map(([,s])=>s[0]);if(kind==='orders'&&!('unit_price' in mapping)&&!('total' in mapping))missing.push('Preço de cada peça ou valor total');
- const info={columns,fields:Object.entries(spec).map(([id,s])=>({id,label:s[0],required:s[1]})),mapping,missing,problems:[],ignored:0};if(missing.length)return {info,rows:[]};
- const column=f=>body.map(r=>cell(r,f)),when=dates(column(kind==='orders'?'ordered_at':'released_at')),problems=new Map(),problem=(line,why)=>{if(!problems.has(why))problems.set(why,[]);problems.get(why).push(line)};
+ const info={columns,fields:Object.entries(spec).map(([id,s])=>({id,label:s[0],required:s[1]})),mapping,missing,problems:[],ignored:0};
+ if(kind==='ads'&&!('day' in mapping)){const span=period?typedPeriod(period):statedPeriod(rows.slice(0,start),filename);info.period=span?{from:span[0],to:span[1],typed:Boolean(period)}:null;if(!span)missing.push('Período da planilha')}
+ if(missing.length)return {info,rows:[]};
+ const column=f=>body.map(r=>cell(r,f)),when=dates(column({orders:'ordered_at',payouts:'released_at',ads:'day'}[kind])),problems=new Map(),problem=(line,why)=>{if(!problems.has(why))problems.set(why,[]);problems.get(why).push(line)};
  let ready=[];
  if(kind==='orders'){
   const read=Object.fromEntries(['quantity','unit_price','total','discount','refunded'].map(f=>[f,numbers(column(f))])),orders=new Map();
@@ -165,6 +199,22 @@ export async function readSheet(kind,channel,bytes,mapping){
   ready=[...orders.values()];const goods=o=>round(o.items.reduce((s,i)=>s+i.quantity*i.unit_price,0),2);for(const o of ready)o.refunded=Math.min(round(o.refunded,2),goods(o));
   info.summary={orders:ready.length,cancelled:ready.filter(o=>o.status==='cancelled').length,units:ready.reduce((s,o)=>s+o.items.reduce((a,i)=>a+i.quantity,0),0),amount:round(ready.filter(o=>o.status!=='cancelled').reduce((s,o)=>s+goods(o),0),2),without_sku:ready.reduce((s,o)=>s+o.items.filter(i=>!i.sku).length,0)};
   info.sample=ready.slice(0,5).map(o=>({external_id:o.external_id,day:o.ordered_at,status:o.status,text:o.items.map(i=>i.title||i.sku||'Sem nome').join(', ').slice(0,160),amount:goods(o)}));
+ }else if(kind==='ads'){
+  const read={spend:numbers(column('spend')),revenue:numbers(column('revenue')),orders:counts(column('orders')),impressions:counts(column('impressions')),clicks:counts(column('clicks'))},ads=new Map();
+  const organic=channel==='TIKTOK'&&Array.from(header,plain).some(h=>h.includes('gmv max')),totals=['total','totais','total geral','grand total','soma'],metrics=['spend','impressions','clicks','orders','revenue'];
+  body.forEach((row,i)=>{
+   const line=start+2+i,name=text(cell(row,'campaign')),value=read.spend(cell(row,'spend'));
+   if(i===0&&!name&&value===null)return;if(totals.includes(plain(name)))return;
+   if(!name)return problem(line,'sem nome do anúncio');if(value===null)return problem(line,'sem valor gasto');if(value<0)return problem(line,'valor gasto negativo');
+   let day,first=null;if('day' in mapping){const moment=when(cell(row,'day'));if(!moment)return problem(line,'sem data válida');day=moment.slice(0,10)}else{day=info.period.to;first=info.period.from}
+   const id=identity(cell(row,'campaign_id'))||'nome:'+plain(name).slice(0,95),key=id+'|'+day;
+   if(!ads.has(key))ads.set(key,{campaign_id:id,name,status:'active',includes_organic:false,day,period_start:first,spend:0,impressions:0,clicks:0,orders:0,revenue:0});const ad=ads.get(key);
+   if('status' in mapping)ad.status=adStatus(cell(row,'status'));ad.includes_organic=ad.includes_organic||organic||(channel==='TIKTOK'&&plain(name).includes('gmv'));
+   ad.spend+=value;for(const f of ['revenue','orders','impressions','clicks'])if(f in mapping)ad[f]+=Math.max(read[f](cell(row,f))||0,0);
+  });
+  ready=[...ads.values()];for(const ad of ready)for(const f of metrics)ad[f]=round(ad[f],6);
+  const total=f=>round(ready.reduce((s,x)=>s+x[f],0),6);info.summary={campaigns:new Set(ready.map(x=>x.campaign_id)).size,lines:ready.length,spend:total('spend'),revenue:total('revenue'),orders:total('orders')};
+  info.sample=[...ready].sort((a,b)=>b.spend-a.spend).slice(0,5).map(x=>({external_id:x.name,day:x.day,text:x.period_start||'',amount:x.spend,revenue:x.revenue}));
  }else{
   const amount=numbers(column('amount')),seen=new Map();
   for(const [i,row] of body.entries()){
@@ -176,7 +226,7 @@ export async function readSheet(kind,channel,bytes,mapping){
   info.summary={lines:ready.length,orders:new Set(ready.map(x=>x.external_id).filter(Boolean)).size,amount:round(ready.reduce((s,x)=>s+x.amount,0),2)};
   info.sample=ready.slice(0,5).map(x=>({external_id:x.external_id,day:x.released_at,text:x.description,amount:x.amount}));
  }
- const days=ready.map(x=>x.ordered_at||x.released_at).sort();Object.assign(info.summary,{from:days[0]||null,to:days.at(-1)||null});
+ const days=kind==='ads'?ready.flatMap(x=>[x.period_start||x.day,x.day]).sort():ready.map(x=>x.ordered_at||x.released_at).sort();Object.assign(info.summary,{from:days[0]||null,to:days.at(-1)||null});
  info.problems=[...problems].map(([reason,lines])=>({reason,count:lines.length,lines:lines.slice(0,5)}));info.ignored=[...problems.values()].reduce((s,l)=>s+l.length,0);
  return {info,rows:ready};
 }

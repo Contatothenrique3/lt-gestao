@@ -1,5 +1,5 @@
 {
-  "version": "75aad470cf7b6c0e",
+  "version": "d8558fc466f23d1b",
   "assets": [
     "/",
     "/api.js",
@@ -10,6 +10,7 @@
     "/app.js",
     "/auth.css",
     "/auth.js",
+    "/concorrentes.js",
     "/ean.css",
     "/ean.js",
     "/equipe.js",
