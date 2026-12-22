@@ -75,7 +75,7 @@ export function mountSKUs(root,toast,openProduct,refresh){
       $('#sku-page').textContent=String(Math.floor(offset/Number(params.limit))+1);
       $('[data-sku-action=previous]').disabled=offset===0;
       $('[data-sku-action=next]').disabled=offset+Number(params.limit)>=page.matches;
-      for(const [selector,format] of [['#sku-export','csv'],['#sku-export-xlsx','xlsx']])$(selector).href='/api/skus/export?'+new URLSearchParams({...params,format});
+      for(const [selector,format] of [['#sku-export','csv'],['#sku-export-xlsx','xlsx']]){const link=$(selector);if(link)link.href='/api/skus/export?'+new URLSearchParams({...params,format})}
     }catch(error){if(current===sequence)$('#sku-results').innerHTML=`<p class="errorbox">${e(error.message)}</p>`}
     finally{if(current===sequence)$('#sku-results').removeAttribute('aria-busy')}
   }
