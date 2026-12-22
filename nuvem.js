@@ -122,7 +122,7 @@ export function createCloud({url,key,domain='notifica.local',fetch=globalThis.fe
   async pricing(){
    const since=shift(today(),-60),[s,rows,sold]=await Promise.all([setup(),orderProfit(since,today(),{select:'status,goods,fees_confirmed,shipping,ordered_at,external_id',channel:'eq.ML'}),all('icomm_order_items',mine({select:'channel,external_id,position,sku,title,quantity,unit_price,icomm_orders!inner(ordered_at,status)',channel:'in.(ML,SHOPEE,TIKTOK)','icomm_orders.status':'eq.paid','icomm_orders.ordered_at':from(since),order:'external_id,position'}))]),current=s.params.find(x=>x.valid_from<=today())||{};
    const paid=rows.filter(r=>r.status==='paid'&&Number(r.goods)>0),fees=paid.filter(r=>r.fees_confirmed!==null),ships=paid.filter(r=>r.shipping!==null);
-   return {costs:s.costs,fees:s.fees,recent:lastPrices(sold),ml:{fee:fees.length?sum(fees,'fees_confirmed')/sum(fees,'goods'):null,shipping:ships.length?sum(ships,'shipping')/ships.length:null},tax:current.tax??null,ads:current.ads??null,min_margin:current.min_margin??null};
+   return {costs:s.costs,fees:s.fees,recent:lastPrices(sold),campaigns:await all('icomm_campaigns',mine({select:'*',or:`(register_until.is.null,register_until.gt.${new Date().toISOString()})`,order:'register_until.asc.nullslast'})).catch(()=>[]),ml:{fee:fees.length?sum(fees,'fees_confirmed')/sum(fees,'goods'):null,shipping:ships.length?sum(ships,'shipping')/ships.length:null},tax:current.tax??null,ads:current.ads??null,min_margin:current.min_margin??null};
   },
   connections:async()=>({connections:await get('icomm_channel_connections',mine({select:'*',order:'channel'}))}),
   async goal(){
@@ -315,7 +315,7 @@ export function createCloud({url,key,domain='notifica.local',fetch=globalThis.fe
  // ---------------------------------------------------------------- arquivos para baixar
  const csv=(heads,rows)=>{const cell=v=>{let t=String(v??'');if(/^[=+\-@\t\r]/.test(t)&&!/^-?\d+([.,]\d+)?$/.test(t))t="'"+t;return /[;"\n\r]/.test(t)?`"${t.replaceAll('"','""')}"`:t};return '\ufeff'+[heads,...rows].map(r=>r.map(cell).join(';')).join('\r\n')};
  const skuColumns=['sku','number','description','family_code','family_name','appearance_code','appearance_name','appearance_type','brand','category','model','color','size','gtin','kind','status','issued_at','issued_by'];
- const backupTables=['workspaces','memberships','materials','products','components','product_details','kit_items','marketplace_links','expenses','settings','financial_context','sku_registry','sku_families','sku_appearances','sku_aliases','ean_codes','product_unit_costs','channel_fees','sales_params','orders','order_items','payout_lines','audit_reviews','ad_campaigns','ad_daily','promotions','goals','sheets','competitors','audit_log'];
+ const backupTables=['workspaces','memberships','materials','products','components','product_details','kit_items','marketplace_links','expenses','settings','financial_context','sku_registry','sku_families','sku_appearances','sku_aliases','ean_codes','product_unit_costs','channel_fees','sales_params','orders','order_items','payout_lines','audit_reviews','ad_campaigns','ad_daily','promotions','goals','sheets','competitors','campaigns','audit_log'];
  async function file(path,p){
   if(path==='skus/export')return {name:'lt-gestao-skus.csv',text:csv(skuColumns,(await skuRows(p)).map(r=>skuColumns.map(c=>r[c]))),type:'text/csv'};
   const entity=p.get('entity');

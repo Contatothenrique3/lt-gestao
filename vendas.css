@@ -157,3 +157,13 @@
 .sheet-period{margin:12px 0;max-width:520px}
 @media(max-width:1000px){.rival-fields{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:560px){.rival-fields{grid-template-columns:minmax(0,1fr)}}
+
+.campaign{padding:18px 0;border-top:1px solid var(--line)}
+.campaign:first-of-type{border-top:0}
+.campaign-head{display:flex;justify-content:space-between;gap:12px;align-items:flex-start}
+.campaign-head h3{margin:0}
+.campaign .promo-compare{margin:12px 0}
+.promo-compare dd.campaign-small{font:400 13px/1.4 "Hanken",sans-serif;color:var(--muted)}
+.campaign .promo-compare{border-bottom:0;padding-bottom:0}
+.campaign p{max-width:78ch}
+@media(max-width:560px){.campaign-head{flex-direction:column}}

@@ -19,6 +19,13 @@ export function deepest(price,list,costs){
  return found;
 }
 
+/** Campanha da plataforma: você baixa o mínimo pedido e a plataforma paga o cupom. O impacto olha o desconto que o cliente vê. */
+export function campaignLevel(today,list,costs,c){
+ const now=account(today,list,costs),seller=Number(c.seller_discount||0),promo=account(cents(today*(1-seller)),list,costs);if(!now||!promo)return null;
+ const shown=1-(1-seller)*(1-Number(c.platform_min||0)),times=promo.profit>0&&now.profit>0?now.profit/promo.profit:null;
+ const level=promo.profit<=0?'Dá prejuízo':(times??0)<=1.25&&shown>=.1-1e-9?'Alto':(times??0)<=1.6&&shown>=.05-1e-9?'Médio':'Baixo';
+ return {price:promo.price,now:now.profit,profit:promo.profit,shown,times,level};
+}
 const state={channel:'SHOPEE',product:'',cost:'',today:'',promo:''};
 export const promoTester=channel=>{state.channel=channel;return '<div id="promo-test"><section class="card cardpad" role="status">Buscando custos e taxas…</section></div>'};
 
@@ -55,16 +62,35 @@ export function mountTester(root){
   $('#promo-found').textContent=!t?'Opcional.':item?item.cost===null?`${item.description}: sem custo cadastrado.`:item.description:'Escolha na lista ou digite os valores ao lado.';
   for(const k of ['cost','today'])$('#promo-'+k).value=state[k];
  };
+ const when=v=>v?new Intl.DateTimeFormat('pt-BR',{timeZone:'America/Sao_Paulo',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}).format(new Date(v)).replace(',',' às'):'';
+ const left=v=>{const d=Math.ceil((Date.parse(v)-Date.now())/864e5);return d<=0?'termina hoje':d===1?'falta 1 dia':`faltam ${d} dias`};
+ const percent=v=>`${Math.round(Number(v)*100)}%`;
+ function campaigns(){
+  const mine=(data.campaigns||[]).filter(c=>c.channel===channel);if(!mine.length)return '';
+  const rank=c=>c.kind==='price'&&c.eligible?0:c.kind==='content'&&c.eligible!==false?1:c.kind==='continuous'?2:3;
+  const can=c=>c.eligible===false?['bad','Sua loja não pode']:c.kind==='content'?['neutral','Convite: conteúdo']:c.eligible?['good','Sua loja pode participar']:['warn','Não conferido'];
+  const ready=data.tax!==null&&data.tax!==undefined&&list().length;
+  const products=c=>{
+   if(c.kind!=='price'||c.eligible===false)return '';
+   if(!ready)return `<p class="data-note">Para ver o nível de impacto de cada produto, informe o imposto e as taxas ${of} em Custos e taxas.</p>`;
+   const bySku=new Map(data.costs.map(x=>[plain(x.sku),x])),rows=data.recent.filter(r=>r.channel===channel).map(r=>{const k=bySku.get(plain(r.sku));return {...r,title:k?.description||r.title,result:k&&k.cost!==null?campaignLevel(Number(r.price),list(),costs(Number(k.cost)),c):null}}).sort((a,b)=>b.units-a.units).slice(0,12);
+   if(!rows.length)return `<p class="data-note">Envie a planilha de pedidos ${of} em Conexões para ver o nível de impacto de cada produto.</p>`;
+   return `<div class="tablewrap"><table><thead><tr><th scope="col">Produto</th><th scope="col" class="right">Hoje</th><th scope="col" class="right">Seu preço na campanha</th><th scope="col" class="right">Sobra por peça</th><th scope="col">Impacto</th></tr></thead><tbody>${rows.map(r=>`<tr><td><b>${e(r.title||r.sku)}</b><small>${e(r.sku)}</small></td><td class="right">${brl(r.price)}</td>${r.result?`<td class="right">${brl(r.result.price)}<small>cliente vê ${percent(r.result.shown)} ou mais</small></td><td class="right">${signed(r.result.profit)}<small>hoje ${brl(r.result.now)}</small></td><td>${tag(r.result.level)}</td>`:'<td class="right" colspan="3"><span class="sales-tag warn">Sem custo</span></td>'}</tr>`).join('')}</tbody></table></div>`;
+  };
+  return `<section class="card cardpad"><h2>Campanhas abertas ${of}</h2><p class="subtitle">Lidas na sua Central do Vendedor. Quem se inscreve é você, lá.</p>${mine.sort((a,b)=>rank(a)-rank(b)).map(c=>{const [tone,label]=can(c);return `<article class="campaign"><div class="campaign-head"><div><h3>${e(c.name)}</h3><p class="subtitle">${c.event?`${e(c.event)}. `:''}${c.sale_start?`Vale de ${when(c.sale_start)} a ${when(c.sale_end)}.`:''}</p></div><span class="sales-tag ${tone}">${label}</span></div>
+   <dl class="promo-compare">${c.register_until?`<div><dt>Inscrição até</dt><dd>${when(c.register_until)}</dd><dd class="campaign-small">${left(c.register_until)}</dd></div>`:''}${c.seller_discount!==null&&c.seller_discount!==undefined?`<div><dt>Você baixa</dt><dd>${c.seller_discount>0?`${percent(c.seller_discount)} ou mais`:'Nada'}</dd></div>`:''}${c.platform_min!==null&&c.platform_min!==undefined?`<div><dt>${channel==='TIKTOK'?'O TikTok':'A plataforma'} paga</dt><dd>cupom de ${percent(c.platform_min)}${c.platform_max>c.platform_min?` a ${percent(c.platform_max)}`:''}</dd></div>`:''}</dl>
+   ${c.eligibility?`<p><b>${c.eligible===false?'Por que não':'Condição'}:</b> ${e(c.eligibility)}</p>`:''}${c.asks?`<p><b>O que pede:</b> ${e(c.asks)}</p>`:''}${c.gives?`<p><b>O que você ganha:</b> ${e(c.gives)}</p>`:''}${products(c)}${c.url?`<p><a href="${e(c.url)}" target="_blank" rel="noopener noreferrer">Abrir na Central ${of}</a></p>`:''}</article>`}).join('')}</section>`;
+ }
  function paint(){
   const missing=data.tax===null||data.tax===undefined?'o imposto sobre a venda':!list().length?`as taxas ${of}`:'';
-  if(missing){root.innerHTML=`<section class="card"><div class="empty"><h3>Falta informar ${missing}</h3><p>Sem isso, o nível da promoção sairia errado.</p><button type="button" class="btn primary" data-sales-tab="setup">Informar agora</button></div></section>`;return}
+  if(missing){root.innerHTML=`${campaigns()}<section class="card"><div class="empty"><h3>Falta informar ${missing}</h3><p>Sem isso, o nível da promoção sairia errado.</p><button type="button" class="btn primary" data-sales-tab="setup">Informar agora</button></div></section>`;return}
   const input=(key,label,hint)=>`<div><label for="promo-${key}">${label}</label><input id="promo-${key}" name="${key}" inputmode="decimal" autocomplete="off" value="${e(state[key])}"><p class="hint">${hint}</p></div>`;
-  root.innerHTML=`<section class="card cardpad"><h2>Vale a pena entrar nesta promoção?</h2><p class="subtitle">${the} mostra os convites na Central do Vendedor. Copie o preço pedido para cá antes de aceitar.</p>
+  root.innerHTML=`${campaigns()}<section class="card cardpad"><h2>Vale a pena entrar nesta promoção?</h2><p class="subtitle">${the} mostra os convites na Central do Vendedor. Copie o preço pedido para cá antes de aceitar.</p>
   <form id="promo-form" novalidate><div class="formgrid promo-fields"><div><label for="promo-product">Produto</label><input id="promo-product" name="product" list="promo-products" autocomplete="off" placeholder="Nome ou SKU" value="${e(state.product)}"><datalist id="promo-products">${data.costs.map(c=>`<option value="${e(c.sku)}">${e(c.description)}</option>`).join('')}</datalist><p class="hint" id="promo-found">Opcional.</p></div>${input('cost','Custo da peça (R$)','Com a embalagem.')}${input('today','Preço hoje (R$)','O que o cliente paga agora.')}${input('promo','Preço na promoção (R$)','Não desconte cupom pago pela plataforma.')}</div></form><div id="promo-result" aria-live="polite"></div></section>
   <section class="card"><div class="cardhead"><div><h2>Até quanto dá para baixar</h2><p>Para cada produto vendido ${at}, o menor preço em cada nível.</p></div></div>${overview()}</section>`;result();
  }
  root.addEventListener('submit',event=>{event.preventDefault();event.stopPropagation()});
  root.addEventListener('input',event=>{event.stopPropagation();const x=event.target;state[x.name]=x.value;if(x.name==='product')choose(x.value);result()});
  root.addEventListener('click',event=>{const pick=event.target.closest('[data-promo-pick]');if(!pick)return;state.product=pick.dataset.promoPick;state.promo='';state.cost='';$('#promo-product').value=state.product;$('#promo-promo').value='';choose(state.product,Number(pick.dataset.price));result();const reduced=matchMedia('(prefers-reduced-motion:reduce)').matches;$('#promo-form').scrollIntoView({behavior:reduced?'auto':'smooth',block:'center'});$('#promo-promo').focus({preventScroll:true})});
- request('sales/pricing').then(r=>{if(!root.isConnected)return;data={recent:[],...r};paint()}).catch(error=>{if(root.isConnected)root.innerHTML=`<div class="errorbox sales-retry" role="alert"><p>${e(error.message)}</p><button type="button" class="btn small" data-sales-retry>Tentar de novo</button></div>`});
+ request('sales/pricing').then(r=>{if(!root.isConnected)return;data={recent:[],campaigns:[],...r};paint()}).catch(error=>{if(root.isConnected)root.innerHTML=`<div class="errorbox sales-retry" role="alert"><p>${e(error.message)}</p><button type="button" class="btn small" data-sales-retry>Tentar de novo</button></div>`});
 }
