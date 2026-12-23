@@ -1,6 +1,8 @@
 // Pedidos, estoque e avisos: as mesmas regras do Olist Notifica, sobre as mesmas tabelas.
 import {request,esc as e,money as brl,numeric} from './api.js';
 import {icon} from './icons.js';
+import {count,clear,search as searchBox,toggle,setToggle,sync} from './filtros.js';
+import {openDialog,closeDialog,enter,stagger,animate} from './motion.js';
 
 const zone='America/Sao_Paulo',DAY=86400000;
 const situations={0:'Aberto',1:'Faturado',2:'Cancelado',3:'Aprovado',4:'Preparando envio',5:'Enviado',6:'Entregue',7:'Pronto para envio',8:'Dados incompletos',9:'Não entregue'};
@@ -47,30 +49,48 @@ function checked(status){
 }
 const mercadoText=m=>{if(!m?.last_sync_at)return '';const minutes=Math.round((Date.now()-new Date(m.last_sync_at))/60000);return m.status==='connected'?`. Mercado Livre conferido ${minutes<1?'agora':minutes<60?`há ${minutes} min`:`às ${hour(m.last_sync_at)} de ${shortDay(m.last_sync_at)}`}`:'. Mercado Livre desconectado: confira em Vendas, Conexões'};
 const table=(head,rows)=>`<div class="tablewrap"><table><thead><tr>${head.map(([label,right])=>`<th scope="col"${right?' class="right"':''}>${label}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table></div>`;
-const blank=(title,text)=>`<div class="empty"><h3>${title}</h3><p>${text}</p></div>`;
+const blank=(title,text)=>`<div class="empty"><div class="emptyicon">${icon('Inbox')}</div><h3>${title}</h3><p>${text}</p></div>`;
 const metric=(label,number,hint,tone='')=>`<div class="metric ${tone}"><div class="metric-top">${label}</div><strong>${number}</strong><p>${hint}</p></div>`;
 const shell=(id,tabs,current)=>`<div id="${id}">${tabs?`<div class="tabs" role="group" aria-label="O que mostrar">${tabs.map(([key,label])=>`<button type="button" data-ops-tab="${key}" aria-pressed="${key===current}" class="${key===current?'selected':''}">${label}</button>`).join('')}</div>`:''}<p class="ops-status" role="status">Buscando dados…</p><div class="ops-content"></div></div>`;
 
-let orderTab='send',stockTab='refill',channelFilter='',stockSearch='';
+let orderTab='send',stockTab='all',channelFilter='',stockSearch='',orderSearch='',lateOnly=false,lowOnly=false;
 export const renderOrders=header=>header('Pedidos','O que precisa sair, em que prazo, e o que vendeu hoje.')+shell('orders-view',[['send','Para enviar'],['week','Últimos 7 dias'],['news','Novidades']],orderTab);
-export const renderStock=header=>header('Estoque','Saldo da Olist e o que está acabando.')+shell('stock-view',[['refill','Para repor'],['all','Todos os produtos'],['moves','Movimentos']],stockTab);
+export const renderStock=header=>header('Estoque','Saldo da Olist e o que está acabando.')+shell('stock-view',[['all','Todos os produtos'],['refill','Para repor'],['moves','Movimentos']],stockTab);
 export const renderAlerts=header=>header('Avisos','Escolha o que chega no celular e quando.')+shell('alerts-view');
 
-const orderRow=o=>{const when=urgency(o);return `<tr class="ops-${when}"><td><b>Pedido ${e(o.numero)}</b><small>${channel(o.canal)}, ${shortDay(o.criado_em)}</small></td><td>${e(pretty(o.cliente))||'—'}</td><td>${isPending(o)?`<span class="ops-due ${when}">${dueText(o)}</span>`:'—'}</td><td><span class="sales-tag ${Number(o.situacao)===2?'bad':isPending(o)?'':'good'}">${o.label?e(o.label):situations[o.situacao]||`Situação ${e(o.situacao)}`}</span>${channel(o.canal)==='Mercado Livre'?`<small>${o.from_ml?'pelo Mercado Livre':'pela Olist'}</small>`:''}</td><td class="right">${value(o)}</td></tr>`};
-const orderHead=[['Pedido'],['Cliente'],['Prazo'],['Situação'],['Valor',1]];
+const toneOf=o=>({2:'bad',5:'info',6:'good',9:'bad'})[Number(o.situacao)]??(/imprimir|aprovado|aberto|aguardando|pronto/i.test(o.label||situations[o.situacao]||'')?'neutral':'warn');
+const statusTag=o=>`<span class="sales-tag ${toneOf(o)}">${o.label?e(o.label):situations[o.situacao]||`Situação ${e(o.situacao)}`}</span>`;
+const channelTag=v=>{const name=channel(v);return `<span class="chan chan-${name==='Mercado Livre'?'ml':name==='Shopee'?'shopee':name==='TikTok Shop'?'tiktok':'other'}">${e(name)}</span>`};
+const orderRow=o=>{const when=urgency(o);return `<tr class="ops-${when}"><td><b class="order-id">#${e(o.numero)}</b><small>${shortDay(o.criado_em)}</small></td><td>${channelTag(o.canal)}</td><td>${e(pretty(o.cliente))||'—'}</td><td>${isPending(o)?`<span class="ops-due ${when}">${dueText(o)}</span>`:'—'}</td><td>${statusTag(o)}${channel(o.canal)==='Mercado Livre'?`<small>${o.from_ml?'pelo Mercado Livre':'pela Olist'}</small>`:''}</td><td class="right">${value(o)}</td></tr>`};
+const orderHead=[['Pedido'],['Canal'],['Cliente'],['Prazo'],['Situação'],['Valor',1]];
 const orderCard=(title,rows,id='')=>rows.length?`<section class="card" ${id?`id="${id}" tabindex="-1"`:''}><div class="cardhead"><h2>${title} <span class="ops-count">${rows.length}</span></h2></div>${table(orderHead,rows.map(orderRow))}</section>`:'';
+const channelsIn=d=>[...new Set([...d.orders.map(o=>channel(o.canal)),...d.events.filter(x=>x.kind==='sale').map(x=>channel(x.data?.canal))])].sort();
+const wanted=()=>plain(orderSearch).split(/\s+/).filter(Boolean);
+const ordersOn=()=>Boolean(orderSearch.trim()||channelFilter||(lateOnly&&orderTab!=='news'));
+/** Pedidos (ou novidades) que passam pela busca, pelo canal e por "Só atrasados". */
+function selected({orders,events},now=Date.now()){
+ const words=wanted(),has=text=>words.every(w=>plain(text).includes(w));
+ if(orderTab==='news')return events.filter(x=>(!channelFilter||(x.data?.canal&&channel(x.data.canal)===channelFilter))&&has([x.title,x.body,x.data?.numero,x.data?.cliente].join(' ')));
+ const since=dayOf(now-6*DAY);
+ return orders.filter(o=>(orderTab==='send'?isPending(o):o.criado_em&&dayOf(o.criado_em)>=since)&&(!channelFilter||channel(o.canal)===channelFilter)&&(!lateOnly||urgency(o,now)==='late')&&has([o.numero,o.cliente,o.label,channel(o.canal)].join(' ')));
+}
+const orderWords=()=>orderTab==='news'?['novidade','novidades']:['pedido','pedidos'];
 function ordersView({orders,events}){
  const now=Date.now(),s=split(orders,now),sold=orders.filter(o=>o.criado_em&&dayOf(o.criado_em)===dayOf(now)&&Number(o.situacao)!==2),total=sold.reduce((sum,o)=>sum+Number(o.valor||0),0),priced=sold.filter(o=>Number(o.valor)>0).length;
  const top=`<div class="metrics">${metric('Atrasados',s.late.length,s.late.length?'Enviar primeiro':'Nenhum',s.late.length?'is-bad':'')}${metric('Despachar hoje',s.today.length,s.today.length?`Até ${hour(s.today.at(-1).data_limite)}`:'Nenhum com prazo hoje')}${metric('Pendentes no total',s.pending.length,'Ainda não enviados')}${metric('Vendido hoje',brl(total),sold.length?`${plural(sold.length,'venda','vendas')}${priced?`, média de ${brl(total/priced)}`:''}${priced<sold.length?`. ${sold.length-priced} sem valor na Olist`:''}`:'Nenhuma venda ainda')}</div>`;
- if(orderTab==='send')return top+(s.pending.length?orderCard('Atrasados',s.late)+orderCard('Despachar hoje',s.today)+orderCard('Próximos',s.rest):`<section class="card">${blank('Nenhum pedido esperando envio','Os pedidos novos aparecem aqui até serem despachados.')}</section>`);
+ const names=channelsIn({orders,events}),on=ordersOn();if(channelFilter&&!names.includes(channelFilter))channelFilter='';
+ return top+`<section class="card filterbar toolbar" id="ops-bar">${searchBox('ops-order-search','Buscar pedido ou cliente',e(orderSearch))}<select id="ops-channel" aria-label="Canal" class="${channelFilter?'is-on':''}"><option value="">Todos os canais</option>${names.map(n=>`<option ${n===channelFilter?'selected':''}>${e(n)}</option>`).join('')}</select>${orderTab==='news'?'':toggle('late','Só atrasados',lateOnly)}${count(selected({orders,events}).length,...orderWords(),on)}${clear(on)}</section><div id="ops-orders">${orderList({orders,events})}</div>`;
+}
+function orderList(data){
+ const now=Date.now(),rows=selected(data,now),on=ordersOn(),none=`<section class="card">${blank('Nada com esses filtros','Mude a busca ou toque em Limpar filtros.')}</section>`;
+ if(!rows.length&&on)return none;
+ if(orderTab==='send'){const s=split(rows,now);return s.pending.length?orderCard('Atrasados',s.late)+orderCard('Despachar hoje',s.today)+orderCard('Próximos',s.rest):`<section class="card">${blank('Nenhum pedido esperando envio','Os pedidos novos aparecem aqui até serem despachados.')}</section>`}
  if(orderTab==='week'){
-  const days=new Map(),since=dayOf(now-6*DAY);
-  for(const o of orders.filter(o=>o.criado_em&&dayOf(o.criado_em)>=since).sort((a,b)=>b.criado_em.localeCompare(a.criado_em)||Number(b.id)-Number(a.id))){const key=dayOf(o.criado_em);if(!days.has(key))days.set(key,[]);days.get(key).push(o)}
-  return top+([...days].map(([key,list])=>orderCard(key===dayOf(now)?'Hoje':longDay(list[0].criado_em),list)).join('')||`<section class="card">${blank('Nenhum pedido nos últimos 7 dias','Confira se a Olist está conectada.')}</section>`);
+  const days=new Map();
+  for(const o of rows.sort((a,b)=>b.criado_em.localeCompare(a.criado_em)||Number(b.id)-Number(a.id))){const key=dayOf(o.criado_em);if(!days.has(key))days.set(key,[]);days.get(key).push(o)}
+  return [...days].map(([key,list])=>orderCard(key===dayOf(now)?'Hoje':longDay(list[0].criado_em),list)).join('')||`<section class="card">${blank('Nenhum pedido nos últimos 7 dias','Confira se a Olist está conectada.')}</section>`;
  }
- const names=[...new Set(events.filter(x=>x.kind==='sale').map(x=>channel(x.data?.canal)))].sort();if(channelFilter&&!names.includes(channelFilter))channelFilter='';
- const list=events.filter(x=>!channelFilter||(x.kind==='sale'&&channel(x.data?.canal)===channelFilter));
- return top+`<section class="card"><div class="cardhead"><h2>O que chegou</h2></div>${names.length>1?`<div class="sales-filters" role="group" aria-label="Filtrar por canal">${['',...names].map(n=>`<button type="button" class="btn small ${channelFilter===n?'primary':''}" aria-pressed="${channelFilter===n}" data-ops-channel="${e(n)}">${n||'Todos'}</button>`).join('')}</div>`:''}${list.length?`<ul class="ops-feed">${list.map(feed).join('')}</ul>`:blank('Nada por aqui','As vendas e os cancelamentos aparecem assim que entram.')}</section>`;
+ return `<section class="card"><div class="cardhead"><h2>O que chegou</h2></div>${rows.length?`<ul class="ops-feed">${rows.map(feed).join('')}</ul>`:blank('Nada por aqui','As vendas e os cancelamentos aparecem assim que entram.')}</section>`;
 }
 function feed(x){
  const d=x.data||{},name=t=>d.cliente?String(t||'').replace(d.cliente,pretty(d.cliente)):t;
@@ -84,18 +104,20 @@ function stockView({stock,events,settings}){
  const out=stock.filter(i=>i.level==='out').length,low=stock.filter(i=>i.level==='low').length;
  const top=`<div class="metrics ops-three">${metric('Zerados',whole(out),out?'Sem nada para vender':'Nenhum',out?'is-bad':'')}${metric('Estoque baixo',whole(low),'No mínimo ou abaixo')}${metric('Produtos',whole(stock.length),`${whole(stock.reduce((s,i)=>s+Math.max(0,Number(i.disponivel)),0))} unidades disponíveis`)}</div>`;
  if(stockTab==='moves')return top+`<section class="card"><div class="cardhead"><h2>Movimentos recentes</h2></div>${events.length?`<ul class="ops-feed">${events.map(feed).join('')}</ul>`:blank('Nenhum movimento recente','Quando um produto acabar, ficar baixo ou for reposto, aparece aqui.')}</section>`;
- return top+`<section class="card"><div class="cardhead"><h2>${stockTab==='all'?'Todos os produtos':'Para repor'}</h2></div><div class="sales-tools"><input type="search" id="ops-search" placeholder="Buscar produto ou SKU" aria-label="Buscar produto ou SKU" value="${e(stockSearch)}"></div><div id="ops-stock">${stockRows({stock,settings})}</div></section>`;
+ const on=stockOn();return top+`<section class="card"><div class="toolbar in-card" id="ops-bar">${searchBox('ops-search','Buscar por nome ou SKU',e(stockSearch))}${stockTab==='all'?toggle('low','Só estoque baixo',lowOnly):''}${count(stockPick({stock}).length,'produto','produtos',on)}${clear(on)}</div><div id="ops-stock">${stockRows({stock,settings})}</div></section>`;
 }
 // Ritmo dos últimos 30 dias. Sem venda no período, não há como prever.
 export const daysLeft=i=>Number(i.sold)>0?Math.floor(Math.max(0,Number(i.disponivel))/(Number(i.sold)/30)):null;
 export const refill=i=>Math.max(0,Math.ceil(Number(i.sold||0)-Math.max(0,Number(i.disponivel))));
 const lasts=i=>{const d=daysLeft(i);return d===null?'—':d===0?'<span class="sales-negative">Acabou</span>':d>90?'Mais de 90 dias':`<span class="${d<=7?'sales-negative':''}">${plural(d,'dia','dias')}</span>`};
+const amountPill=i=>`<span class="sales-tag ${{out:'bad',low:'warn',ok:'good'}[i.level]||'neutral'}">${i.level==='out'?'Esgotado':`${whole(i.disponivel)} un.`}</span>`;
+const stockOn=()=>Boolean(stockSearch.trim()||(lowOnly&&stockTab==='all'));
+function stockPick({stock}){const words=plain(stockSearch).split(/\s+/).filter(Boolean);return stock.filter(i=>(stockTab==='all'?!lowOnly||['low','out'].includes(i.level):['low','out'].includes(i.level)||(daysLeft(i)??99)<=15)&&words.every(w=>plain(`${i.nome} ${i.sku}`).includes(w)))}
 function stockRows({stock,settings}){
- const words=plain(stockSearch).split(/\s+/).filter(Boolean),rows=stock.filter(i=>(stockTab==='all'||['low','out'].includes(i.level)||(daysLeft(i)??99)<=15)&&words.every(w=>plain(`${i.nome} ${i.sku}`).includes(w)));
- if(!rows.length)return words.length?blank('Nenhum produto encontrado','Confira o nome ou o SKU.'):blank('Nada para repor','Todos estão acima do mínimo e duram mais de 15 dias.');
+ const rows=stockPick({stock});
+ if(!rows.length)return stockOn()?blank('Nenhum produto com esses filtros','Mude a busca ou toque em Limpar filtros.'):blank('Nada para repor','Todos estão acima do mínimo e duram mais de 15 dias.');
  if(stockTab!=='all')rows.sort((a,b)=>(daysLeft(a)??(a.level==='out'?0:60))-(daysLeft(b)??(b.level==='out'?0:60)));
- const label={out:['Zerado','bad'],low:['Baixo',''],ok:['Em dia','good'],ignored:['Sem controle','neutral']};
- return table([['Produto'],['Disponível',1],['Mínimo',1],['Vendeu em 30 dias',1],['Dura',1],['Repor para 30 dias',1],['Situação']],rows.map(i=>`<tr><td><b>${e(i.sku||'Sem SKU')}</b><small>${e(i.nome)}</small></td><td class="right"><b>${whole(i.disponivel)}</b></td><td class="right">${whole(minimum(i,settings))}</td><td class="right">${Number(i.sold)?whole(i.sold):'—'}</td><td class="right">${lasts(i)}</td><td class="right">${refill(i)?`<b>${whole(refill(i))}</b>`:'—'}</td><td>${i.level==='ok'&&(daysLeft(i)??99)<=15?'<span class="sales-tag">Acaba logo</span>':`<span class="sales-tag ${label[i.level]?.[1]??''}">${label[i.level]?.[0]||e(i.level)}</span>`}</td></tr>`));
+ return table([['Produto'],['SKU'],['Quantidade'],['Mínimo',1],['Vendeu em 30 dias',1],['Dura',1],['Repor para 30 dias',1],['Ação']],rows.map(i=>`<tr data-stock-row="${e(i.product_id)}"><td class="stock-name"><b>${e(i.nome)}</b></td><td class="sku-cell">${e(i.sku||'Sem SKU')}</td><td>${amountPill(i)}</td><td class="right">${whole(minimum(i,settings))}</td><td class="right">${Number(i.sold)?whole(i.sold):'—'}</td><td class="right">${lasts(i)}</td><td class="right">${refill(i)?`<b>${whole(refill(i))}</b>`:'—'}</td><td>${i.level==='ignored'?'<span class="ops-muted">Sem controle</span>':`<button type="button" class="link" data-adjust="${e(i.product_id)}" aria-label="Ajustar quantidade de ${e(i.sku||i.nome)}">Ajustar</button>`}</td></tr>`));
 }
 function alertsView({settings:s}){
  const flag=(name,label)=>`<label class="ops-switch"><input type="checkbox" name="${name}" ${s[name]?'checked':''}><span>${label}</span></label>`;
@@ -110,12 +132,12 @@ function mount(root,toast,{path,view,tabs,onTab,wire}){
  const paint=()=>{if(data)content.innerHTML=view(data)};
  const load=async(quiet=false)=>{
   const current=++sequence;
-  try{const result=await request(path);if(current!==sequence||!root.isConnected)return;data=result;paint();const state=checked(data.status);line.textContent=state.text+mercadoText(data.mercado);line.classList.toggle('is-bad',state.bad);if(wire)wire(data);refreshBadges()}
+  try{const result=await request(path);if(current!==sequence||!root.isConnected)return;const first=!data;data=result;paint();if(first){enter(content);stagger(content.querySelectorAll('.metric'))}const state=checked(data.status);line.textContent=state.text+mercadoText(data.mercado);line.classList.toggle('is-bad',state.bad);if(wire)wire(data);if(path==='ops/orders')markNews(data.events);refreshBadges()}
   catch(error){if(current!==sequence||!root.isConnected)return;line.textContent='Não foi possível atualizar.';line.classList.add('is-bad');if(!quiet||!data)content.innerHTML=`<div class="errorbox sales-retry" role="alert"><p>${e(error.message)}</p><button type="button" class="btn small" data-ops-retry>Tentar de novo</button></div>`}
  };
  root.addEventListener('click',event=>{
   const tab=event.target.closest('[data-ops-tab]');
-  if(tab){onTab(tab.dataset.opsTab);for(const b of root.querySelectorAll('[data-ops-tab]')){const on=b===tab;b.classList.toggle('selected',on);b.setAttribute('aria-pressed',String(on))}paint()}
+  if(tab){onTab(tab.dataset.opsTab);for(const b of root.querySelectorAll('[data-ops-tab]')){const on=b===tab;b.classList.toggle('selected',on);b.setAttribute('aria-pressed',String(on))}paint();enter(content)}
   else if(event.target.closest('[data-ops-retry]'))load();
  });
  load();
@@ -131,11 +153,64 @@ export function mountOrders(root,toast){
   asking=true;asked=Date.now();try{await request('sales/situacoes',{});if(root.isConnected)await page.load(true)}catch{/* fica a última situação conhecida */}finally{asking=false}
  };
  const page=mount(root,toast,{path:'ops/orders',view:ordersView,tabs:true,onTab:id=>{orderTab=id},wire});
- root.addEventListener('click',event=>{const b=event.target.closest('[data-ops-channel]');if(b){channelFilter=b.dataset.opsChannel;page.paint();[...root.querySelectorAll('[data-ops-channel]')].find(x=>x.dataset.opsChannel===channelFilter)?.focus()}});
+ const list=()=>{const data=page.data;root.querySelector('#ops-orders').innerHTML=orderList(data);const [one,many]=orderWords();sync(root.querySelector('#ops-bar'),{n:selected(data).length,one,many,on:ordersOn()})};
+ root.addEventListener('input',event=>{if(event.target.id==='ops-order-search'){orderSearch=event.target.value;list()}});
+ root.addEventListener('change',event=>{if(event.target.id==='ops-channel'){channelFilter=event.target.value;list()}});
+ root.addEventListener('click',event=>{
+  const late=event.target.closest('[data-toggle=late]');if(late){lateOnly=!lateOnly;setToggle(late,lateOnly);list();return}
+  if(event.target.closest('[data-clear]')){orderSearch='';channelFilter='';lateOnly=false;page.paint();root.querySelector('#ops-order-search').focus()}
+ });
 }
 export function mountStock(root,toast){
  const page=mount(root,toast,{path:'ops/stock',view:stockView,tabs:true,onTab:id=>{stockTab=id}});
- root.addEventListener('input',event=>{if(event.target.id==='ops-search'){stockSearch=event.target.value;root.querySelector('#ops-stock').innerHTML=stockRows(page.data)}});
+ const list=()=>{root.querySelector('#ops-stock').innerHTML=stockRows(page.data);sync(root.querySelector('#ops-bar'),{n:stockPick(page.data).length,one:'produto',many:'produtos',on:stockOn()})};
+ root.addEventListener('input',event=>{if(event.target.id==='ops-search'){stockSearch=event.target.value;list()}});
+ root.addEventListener('click',event=>{
+  const low=event.target.closest('[data-toggle=low]'),adjust=event.target.closest('[data-adjust]');
+  if(low){lowOnly=!lowOnly;setToggle(low,lowOnly);list()}
+  else if(event.target.closest('[data-clear]')){stockSearch='';lowOnly=false;page.paint();root.querySelector('#ops-search').focus()}
+  else if(adjust){const item=page.data.stock.find(i=>String(i.product_id)===adjust.dataset.adjust);if(item)openAdjust(item,page,toast)}
+ });
+}
+/** O que muda com a quantidade digitada: erro, aviso de estoque baixo ou tudo certo. */
+export function readAmount(text,item,settings){
+ const t=String(text??'').trim(),now=Number(item.disponivel),min=minimum(item,settings);
+ if(!t)return {state:'error',text:'Digite a quantidade.'};
+ if(/^-/.test(t))return {state:'error',text:'A quantidade não pode ser negativa.'};
+ if(!/^\d+$/.test(t))return {state:'error',text:'Use só números inteiros, sem vírgula ou letras.'};
+ const n=Number(t);if(n>99999)return {state:'error',text:'O máximo é 99.999 unidades.'};
+ if(n===now)return {state:'same',value:n,text:'Altere a quantidade para habilitar o salvamento.'};
+ if(n===0)return {state:'warn',value:n,text:'O produto fica esgotado e pode sair de venda nas plataformas.'};
+ if(n<=min)return {state:'warn',value:n,text:`${now>min?'Entra na':'Continua na'} faixa de estoque baixo, que vai até ${plural(min,'unidade','unidades')}.`};
+ return {state:'ok',value:n,text:now<=min?`Sai da faixa de estoque baixo. O mínimo é ${whole(min)}.`:`Fica acima do mínimo de ${whole(min)}.`};
+}
+function openAdjust(item,page,toast){
+ const dialog=document.querySelector('#modal'),settings=page.data.settings;
+ dialog.querySelector('#modal-body').innerHTML=`<form id="stock-form" novalidate><div class="drawer-heading"><h2>Ajustar estoque</h2><button type="button" class="iconbtn" data-stock-close aria-label="Fechar">${icon('X')}</button></div><p class="subtitle">${e(item.nome)} · <b>${e(item.sku||'Sem SKU')}</b></p><label for="stock-amount">Quantidade disponível</label><div class="stepper"><button type="button" class="btn" data-step="-1" aria-label="Diminuir 1">−</button><input id="stock-amount" inputmode="numeric" autocomplete="off" maxlength="6" value="${e(Number(item.disponivel))}" aria-describedby="stock-hint"><button type="button" class="btn" data-step="1" aria-label="Aumentar 1">+</button></div><p class="stock-hint" id="stock-hint" role="status"></p><p class="data-note">A mudança vai para a Olist, que atualiza os anúncios ligados a ela.</p><div class="formactions"><button type="button" class="btn" data-stock-close>Cancelar</button><button class="btn primary">Salvar quantidade</button></div></form>`;
+ const form=dialog.querySelector('#stock-form'),input=form.querySelector('input'),hint=form.querySelector('#stock-hint'),save=form.querySelector('.primary');
+ const check=()=>{const r=readAmount(input.value,item,settings),was=hint.dataset.state;hint.textContent=r.text;hint.dataset.state=r.state;input.setAttribute('aria-invalid',String(r.state==='error'));save.disabled=!['ok','warn'].includes(r.state);if(was&&was!==r.state)animate(hint,[{opacity:0,transform:'translateY(-4px)'},{opacity:1,transform:'none'}],{duration:220});return r};
+ input.addEventListener('input',check);
+ form.addEventListener('click',event=>{
+  if(event.target.closest('[data-stock-close]')){closeDialog(dialog);return}
+  const step=event.target.closest('[data-step]');if(step){const n=/^\d+$/.test(input.value.trim())?Number(input.value):Number(item.disponivel);input.value=Math.max(0,Math.min(99999,n+Number(step.dataset.step)));check()}
+ });
+ form.addEventListener('submit',async event=>{
+  event.preventDefault();event.stopPropagation();const r=check();
+  if(save.disabled){if(r.state==='error')animate(input,[{transform:'none'},{transform:'translateX(-5px)'},{transform:'translateX(5px)'},{transform:'none'}],{duration:240});input.focus();return}
+  save.disabled=true;save.textContent='Salvando…';
+  try{await adjust(item,r.value,page,toast);closeDialog(dialog)}
+  catch(error){hint.textContent=error.message;hint.dataset.state='error';save.textContent='Salvar quantidade';save.disabled=false;if(/Agora são/.test(error.message))page.load(true).then(()=>{const fresh=page.data.stock.find(i=>i.product_id===item.product_id);if(fresh)item=fresh})}
+ });
+ check();openDialog(dialog);input.focus();input.select();
+}
+async function adjust(item,quantity,page,toast,undoing=false){
+ const before=Number(item.disponivel),result=await request('ops/stock-adjust',{product_id:item.product_id,quantity,expected:before});
+ // Se a tela foi atualizada enquanto salvava, o produto mudou de objeto: procura o atual.
+ const current=page.data.stock.find(i=>i.product_id===item.product_id)||item;current.disponivel=result.available;current.level=result.level;page.paint();refreshBadges();
+ const row=document.querySelector(`[data-stock-row="${CSS.escape(String(item.product_id))}"]`);if(row){row.classList.add('is-saved');setTimeout(()=>row.classList.remove('is-saved'),1800)}
+ const name=item.sku||item.nome;
+ if(undoing){toast(`Desfeito. ${name} voltou para ${plural(result.available,'unidade','unidades')}.`);return}
+ toast(`${name}: ${plural(result.available,'unidade','unidades')}${result.level==='low'?', na faixa de estoque baixo':result.level==='out'?', esgotado':''}.`,false,{label:'Desfazer',run:()=>adjust(current,before,page,toast,true).catch(error=>toast(error.message,true))});
 }
 
 const bytes=text=>Uint8Array.from(atob((text+'='.repeat((4-text.length%4)%4)).replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0));
@@ -175,15 +250,40 @@ export function mountAlerts(root,toast){
 // Contadores do menu e o bloco "Hoje" da tela inicial.
 let counters=null;
 export function paintBadges(){
- for(const [route,n,bad] of [['orders',counters?.pending||0,counters?.late],['stock',counters?.empty||0,counters?.empty]])for(const link of document.querySelectorAll(`[data-badge="${route}"]`)){
-  link.textContent=n>99?'99+':n;link.hidden=!n;link.classList.toggle('is-bad',Boolean(bad));link.setAttribute('aria-label',route==='orders'?plural(n,'pedido pendente','pedidos pendentes'):plural(n,'produto zerado','produtos zerados'))}
+ for(const [route,n,bad] of [['orders',counters?.pending||0,counters?.late],['stock',counters?.short||0,0]])for(const link of document.querySelectorAll(`[data-badge="${route}"]`)){
+  link.textContent=n>99?'99+':n;link.hidden=!n;link.classList.toggle('is-bad',Boolean(bad));link.setAttribute('aria-label',route==='orders'?plural(n,'pedido pendente','pedidos pendentes'):plural(n,'produto com estoque baixo ou esgotado','produtos com estoque baixo ou esgotados'))}
 }
 let asked=0;
-export async function loadToday(){const data=await request('ops/today'),s=split(data.orders);counters={pending:s.pending.length,late:s.late.length,empty:data.out};asked=Date.now();paintBadges();return {...data,...s}}
+export async function loadToday(){const data=await request('ops/today'),s=split(data.orders);counters={pending:s.pending.length,late:s.late.length,empty:data.out,short:data.out+data.low};asked=Date.now();paintBadges();return {...data,...s}}
 export function refreshBadges(){if(Date.now()-asked<25000)return;asked=Date.now();loadToday().catch(()=>{})}
 export function clearBadges(){counters=null;asked=0;paintBadges()}
-export function todayBlock(d){
- const state=checked(d.status),next=[...d.late,...d.today,...d.rest][0];
- const cell=(route,n,label,bad)=>`<a href="#${route}" class="${bad?'is-bad':''}"><b>${whole(n)}</b><span>${label}</span></a>`;
- return `<section class="today" aria-label="Para hoje"><div class="today-cells">${cell('orders',d.late.length,d.late.length===1?'pedido atrasado':'pedidos atrasados',d.late.length)}${cell('orders',d.today.length,'para despachar hoje')}${cell('orders',d.pending.length,d.pending.length===1?'pedido pendente':'pedidos pendentes')}${cell('stock',d.out,d.out===1?'produto zerado':'produtos zerados',d.out)}${cell('stock',d.low,'com estoque baixo')}</div><p class="${state.bad?'sales-negative':''}">${next?`Próximo: pedido ${e(next.numero)}, ${channel(next.canal)}. ${dueText(next)}. `:''}${state.text}.</p></section>`;
+/** Faixa no alto do início: só aparece quando há algo para despachar ou a Olist parou. */
+export function alertStrip(d){
+ const state=checked(d.status),late=d.late.length,today=d.today.length;if(!late&&!today&&!state.bad)return '';
+ const text=[late?`<b>${plural(late,'pedido atrasado','pedidos atrasados')}</b>`:'',today?`${plural(today,'pedido','pedidos')} para despachar hoje`:'',state.bad?`${state.text}.`:''].filter(Boolean).join(' · ');
+ return `<a class="strip ${late||state.bad?'is-bad':''}" href="#orders" data-go="orders">${icon(late||state.bad?'CircleAlert':'Truck')}<span>${text}</span><em>Ver pedidos ${icon('ArrowRight')}</em></a>`;
+}
+export function recentTable(orders){
+ const rows=[...orders].filter(o=>o.criado_em).sort((a,b)=>b.criado_em.localeCompare(a.criado_em)).slice(0,6);
+ return `<section class="card"><div class="cardhead"><div><h2>Pedidos recentes</h2><p>Últimas vendas da sua loja</p></div><a class="more" href="#orders" data-go="orders">Ver pedidos ${icon('ArrowRight')}</a></div>${rows.length?table([['Pedido'],['Canal'],['Data'],['Valor'],['Status']],rows.map(o=>`<tr><td><b class="order-id">#${e(o.numero)}</b></td><td>${channelTag(o.canal)}</td><td>${shortDay(o.criado_em)}</td><td><b>${value(o)}</b></td><td>${statusTag(o)}</td></tr>`)):blank('Nenhum pedido recente','Os pedidos novos aparecem aqui.')}</section>`;
+}
+export function stockAlerts({stock}){
+ const all=stock.filter(i=>['low','out'].includes(i.level)).sort((a,b)=>Number(b.sold||0)-Number(a.sold||0)||Number(a.disponivel)-Number(b.disponivel)),rows=all.slice(0,5);
+ return `<section class="card stock-card"><div class="cardhead"><span class="tile-icon is-warn">${icon('TriangleAlert')}</span><div><h2>Alertas de estoque</h2><p>${all.some(i=>Number(i.sold))?'Os que mais vendem primeiro':'Produtos que precisam de atenção'}</p></div></div>${rows.length?`<ul class="stock-list">${rows.map(i=>`<li><div><b>${e(i.nome)}</b><small>${e(i.sku||'Sem SKU')}</small></div>${amountPill(i)}</li>`).join('')}</ul>`:blank('Estoque em dia','Nenhum produto no mínimo ou abaixo.')}<a class="more card-foot" href="#stock" data-go="stock">Ver estoque ${icon('ArrowRight')}</a></section>`;
+}
+// Sino do cabeçalho: as últimas novidades e um ponto quando há algo que ainda não foi visto.
+const seenKey='lt-avisos-vistos',seen=v=>{try{if(v===undefined)return localStorage.getItem(seenKey)||'';localStorage.setItem(seenKey,v)}catch{return ''}};
+export function markNews(events){const ping=document.querySelector('#notifications .ping');if(ping&&events.length)ping.hidden=events[0].created_at<=seen()}
+export async function openNews(go){
+ const dialog=document.querySelector('#modal'),body=dialog.querySelector('#modal-body');
+ const head=`<div class="drawer-heading"><h2>Notificações</h2><button type="button" class="iconbtn" data-news-close aria-label="Fechar">${icon('X')}</button></div>`;
+ body.innerHTML=`<div id="news">${head}<p class="subtitle" role="status">Buscando novidades…</p></div>`;openDialog(dialog);
+ const box=body.querySelector('#news');
+ box.addEventListener('click',event=>{const route=event.target.closest('[data-news]')?.dataset.news;if(route||event.target.closest('[data-news-close]'))closeDialog(dialog);if(route)go(route)});
+ try{
+  const [orders,stock]=await Promise.all([request('ops/orders'),request('ops/stock').catch(()=>({events:[]}))]);if(!box.isConnected)return;
+  const list=[...orders.events,...stock.events].filter((x,i,l)=>l.findIndex(y=>y.created_at===x.created_at&&y.title===x.title)===i).sort((a,b)=>b.created_at.localeCompare(a.created_at)).slice(0,8);
+  if(list.length){seen(list[0].created_at);markNews(list)}
+  box.innerHTML=`${head}${list.length?`<div class="news-list">${list.map(x=>{const d=x.data||{},sale=['sale','cancel'].includes(x.kind);return `<button type="button" data-news="${sale?'orders':'stock'}"><span><b>${sale?`${x.kind==='sale'?'Nova venda':'Cancelamento'}${d.canal?` ${({'Mercado Livre':'no Mercado Livre',Shopee:'na Shopee','TikTok Shop':'no TikTok Shop'})[channel(d.canal)]||''}`:''}`:e(x.title)}</b><small>${sale?`${d.numero?`Pedido #${e(d.numero)}`:''}${Number(d.valor)?` · ${brl(Math.abs(d.valor))}`:''}`:e(x.body||'')} · ${dayOf(x.created_at)===dayOf(Date.now())?hour(x.created_at):shortDay(x.created_at)}</small></span>${icon('ArrowRight')}</button>`}).join('')}</div>`:'<p class="subtitle">Nada novo por enquanto.</p>'}<button type="button" class="btn news-setup" data-news="alerts">${icon('Settings')}<span>Escolher o que avisar no celular</span></button>`;stagger(box.querySelectorAll('.news-list>button'));
+ }catch(error){if(box.isConnected)box.innerHTML=`${head}<p class="sales-error">${e(error.message)}</p>`}
 }

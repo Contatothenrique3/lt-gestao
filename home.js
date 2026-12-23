@@ -1,8 +1,9 @@
-import {request,esc as e,money as brl,pct,numeric} from './api.js';
+import {request,esc as e,money as brl,numeric} from './api.js';
 import {icon} from './icons.js';
-import {outlook} from './graficos.js';
+import {outlook,compareSeries,mountEvolution,mountDonut} from './graficos.js';
 import {openSales} from './sales.js';
-import {loadToday,todayBlock} from './operacao.js';
+import {loadToday,alertStrip,recentTable,stockAlerts,markNews} from './operacao.js';
+import {countUp,stagger,animate} from './motion.js';
 
 const channelNames={ML:'Mercado Livre',SHOPEE:'Shopee',TIKTOK:'TikTok Shop'};
 const dayOf=value=>new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo'}).format(new Date(value));
@@ -12,7 +13,14 @@ const plural=(n,one,many)=>`${whole(n)} ${n===1?one:many}`;
 // Cada fatia é um pedaço de tecido; a ordem é a mesma da conta do pedido.
 const slices=[['cost','Produto'],['fees','Taxas'],['shipping','Envio'],['tax','Imposto'],['ads','Anúncios'],['profit','Sobra']];
 
-export const renderHome=()=>`<div id="home-today"></div><div id="home-view"><section class="home-hero"><h1>Buscando suas vendas…</h1></section></div>`;
+const ranges=[['6','Últimos 7 dias'],['29','Últimos 30 dias'],['89','Últimos 90 dias']];
+const memory=value=>{try{if(value===undefined)return localStorage.getItem('lt-inicio-dias');localStorage.setItem('lt-inicio-dias',value)}catch{return null}};
+let range=ranges.some(([id])=>id===memory())?memory():'29';
+export const renderHome=header=>header('Visão geral','Acompanhe as vendas, os canais e o estoque da sua loja.',`<label class="picker">${icon('Calendar')}<span class="sales-hidden">Período</span><select id="home-range">${ranges.map(([id,label])=>`<option value="${id}" ${id===range?'selected':''}>${label}</option>`).join('')}</select></label>`,'Painel da loja')+`<div id="home-view"><div id="home-today"></div><div id="home-body">${skeleton}</div></div>`;
+const skeleton=`<div class="metrics" aria-hidden="true">${'<div class="metric skeleton"><i></i><i></i><i></i></div>'.repeat(4)}</div><p class="sales-hidden" role="status">Buscando suas vendas…</p><div class="home-grid" aria-hidden="true"><div class="card skeleton is-tall"><i></i><i></i></div><div class="card skeleton is-tall"><i></i><i></i></div></div>`;
+// Com quase nada no período anterior, a porcentagem engana (7.200%): mostra o valor que era.
+const trend=(now,before,show)=>{if(!(before>0))return '<span class="trend-text">sem vendas no período anterior</span>';const change=now/before-1,up=change>=0;if(change>5)return `<span class="trend is-up">${icon('TrendingUp')}Subiu</span><span class="trend-text">eram ${show(before)}</span>`;return `<span class="trend ${up?'is-up':'is-down'}">${icon(up?'TrendingUp':'TrendingDown')}${up?'+':'−'}${new Intl.NumberFormat('pt-BR',{maximumFractionDigits:1}).format(Math.abs(change)*100)}%</span><span class="trend-text">vs. anterior</span>`};
+const tile=(route,label,glyph,key,foot,tone='')=>`<a class="metric tile ${tone}" href="#${route}" data-go="${route}"><span class="metric-top">${label}</span><span class="tile-icon">${icon(glyph)}</span><strong data-count-up="${key}"></strong><span class="tile-foot">${foot}</span></a>`;
 
 // Divide R$ 100 entre as fatias. No prejuízo não há sobra: a faixa mostra só os custos.
 export function divide(summary){
@@ -22,13 +30,13 @@ export function divide(summary){
 }
 function hero(summary){
  const cut=divide(summary);if(!cut)return '';
- return `<section class="home-hero"><h1>De cada R$\u00a0100 vendidos, ${cut.left<0?'faltam':'sobram'} <span class="${cut.left<0?'sales-negative':''}">${brl(Math.abs(cut.left))}</span></h1><p class="subtitle">Últimos 30 dias, com ${whole(summary.complete)} de ${plural(summary.orders,'pedido','pedidos')} com a conta completa.</p>
+ return `<section class="card cardpad home-hero"><h2>De cada R$\u00a0100 vendidos, ${cut.left<0?'faltam':'sobram'} <span class="${cut.left<0?'sales-negative':''}">${brl(Math.abs(cut.left))}</span></h2><p class="subtitle">No período, com ${whole(summary.complete)} de ${plural(summary.orders,'pedido','pedidos')} com a conta completa.</p>
  <div class="cloth" aria-hidden="true">${cut.parts.map(p=>`<i class="cut cut-${p.key}" data-grow="${(p.value/cut.total).toFixed(5)}"></i>`).join('')}</div>
  <dl class="cloth-key">${cut.parts.map(p=>`<div><dt><i class="cut-${p.key}"></i>${p.label}</dt><dd>${brl(p.value)}</dd></div>`).join('')}</dl></section>`;
 }
 function begin(summary){
  const waiting=summary?.orders>0;
- return `<section class="home-hero"><h1>${waiting?'Falta pouco para ver quanto sobra de cada venda':'Veja aqui quanto sobra de cada venda'}</h1><p class="subtitle">${waiting?`${plural(summary.orders,'pedido chegou','pedidos chegaram')}, mas nenhum tem a conta completa.`:'Quando as plataformas estiverem conectadas, seus pedidos aparecem nesta página.'} Estes são os passos:</p>
+ return `<section class="card cardpad home-hero"><h2>${waiting?'Falta pouco para ver quanto sobra de cada venda':'Veja aqui quanto sobra de cada venda'}</h2><p class="subtitle">${waiting?`${plural(summary.orders,'pedido chegou','pedidos chegaram')}, mas nenhum tem a conta completa.`:'Quando as plataformas estiverem conectadas, seus pedidos aparecem nesta página.'} Estes são os passos:</p>
  <ol class="home-steps"><li><button type="button" data-home="connections"><b>Conectar as plataformas</b><span>Mercado Livre, Shopee e TikTok Shop</span></button></li><li><button type="button" data-home="setup"><b>Informar imposto e taxas</b><span>O imposto vem do seu contador</span></button></li><li><button type="button" data-home="setup"><b>Informar o custo dos produtos</b><span>Quanto cada peça custa, com a embalagem</span></button></li></ol></section>`;
 }
 function attention(report,audit,ads){
@@ -43,17 +51,8 @@ function attention(report,audit,ads){
  add(low.length,`${plural(low.length,'pedido ficou','pedidos ficaram')} abaixo da margem mínima`,top?`Mais em ${e(top[0].slice(0,60))}. Reveja o preço ou o custo`:'Reveja o preço ou o custo','report','Abaixo do mínimo',false);
  add(count('Sem custo'),`${plural(count('Sem custo'),'pedido','pedidos')} sem custo do produto`,'Informe o custo para entrar no lucro','setup','',false);
  add(count('Sem imposto'),`${plural(count('Sem imposto'),'pedido','pedidos')} sem imposto`,'Informe o percentual do contador','setup','',false);
- return `<section class="card"><div class="cardhead"><h2>Para resolver</h2></div>${rows.length?`<ul class="home-todo">${rows.map(r=>`<li><button type="button" data-home="${r.tab}" data-filter="${e(r.filter)}" class="${r.bad?'is-bad':''}"><b>${r.title}</b><span>${r.text}</span></button></li>`).join('')}</ul>`:'<div class="empty"><h3>Nada pendente</h3><p>Nenhum prejuízo, repasse errado ou campanha no vermelho nos últimos 30 dias.</p></div>'}</section>`;
+ return `<section class="card"><div class="cardhead"><h2>Para resolver</h2></div>${rows.length?`<ul class="home-todo">${rows.map(r=>`<li><button type="button" data-home="${r.tab}" data-filter="${e(r.filter)}" class="${r.bad?'is-bad':''}"><b>${r.title}</b><span>${r.text}</span></button></li>`).join('')}</ul>`:'<div class="empty"><h3>Nada pendente</h3><p>Nenhum prejuízo, repasse errado ou campanha no vermelho neste período.</p></div>'}</section>`;
 }
-function pace(report){
- const valid=report.orders.filter(o=>o.situation!=='Cancelado');
- const line=(label,days)=>{const rows=valid.filter(o=>dayOf(o.ordered_at)>=daysAgo(days)),done=rows.filter(o=>['OK','Prejuízo','Abaixo do mínimo'].includes(o.situation));
-  return `<tr><td><b>${label}</b></td><td class="right">${whole(rows.length)}</td><td class="right">${brl(rows.reduce((s,o)=>s+Number(o.revenue||0),0))}</td><td class="right">${done.length?brl(done.reduce((s,o)=>s+Number(o.profit),0)):'—'}</td></tr>`};
- const total=Number(report.summary.revenue);
- return `<section class="card"><div class="cardhead"><h2>Ritmo das vendas</h2></div><div class="tablewrap"><table><thead><tr><th>Período</th><th class="right">Pedidos</th><th class="right">Vendas</th><th class="right">Lucro</th></tr></thead><tbody>${line('Hoje',0)}${line('7 dias',6)}${line('30 dias',29)}</tbody></table></div>
- <div class="home-channels"><h3>Onde vendeu</h3>${report.summary.channels.map(c=>`<div><span>${channelNames[c.channel]}</span><i class="bar"><i data-width="${total?Number(c.revenue)/total*100:0}"></i></i><b>${brl(c.revenue)}</b><small>${c.margin===null?'sem margem ainda':`margem ${pct(c.margin)}`}</small></div>`).join('')}</div></section>`;
-}
-
 const monthName=d=>new Intl.DateTimeFormat('pt-BR',{month:'long',timeZone:'UTC'}).format(new Date(d));
 function goalCard(g,editing=false){
  const o=outlook(g),name=monthName(g.month);
@@ -61,7 +60,7 @@ function goalCard(g,editing=false){
  const done=o.share>=1,text=done?`Meta batida, com ${plural(o.left,'dia','dias')} pela frente.`:`${o.left?`Para chegar lá, venda ${brl(o.daily)} por dia até o fim do mês.`:`Faltam ${brl(Number(g.goal)-Number(g.sold))} hoje, o último dia.`} ${Number(g.sold)?`No ritmo atual, o mês fecha em ${brl(o.forecast)}.`:''}`;
  return `<section class="card cardpad goal"><div class="goal-head"><h2>Meta de ${name}</h2><button type="button" class="btn small" data-goal="edit">Mudar</button></div><p class="goal-line"><b>${brl(g.sold)}</b> de ${brl(g.goal)}</p><i class="bar goal-bar" role="progressbar" aria-label="Meta do mês" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.min(100,Math.round(o.share*100))}"><i data-width="${Math.min(100,o.share*100)}"></i></i><p class="subtitle">${Math.floor(o.share*100)}% da meta. ${text}</p></section>`;
 }
-function mountGoal(box){
+export function mountGoal(box){
  let g=null;const paint=editing=>{box.innerHTML=goalCard(g,editing);for(const b of box.querySelectorAll('[data-width]'))b.style.width=b.dataset.width+'%';if(editing)box.querySelector('input')?.focus()};
  const load=()=>request('sales/goal').then(r=>{g=r;if(box.isConnected)paint(false)}).catch(()=>{});
  box.addEventListener('click',event=>{const b=event.target.closest('[data-goal]');if(b)paint(b.dataset.goal==='edit')});
@@ -72,19 +71,38 @@ function mountGoal(box){
  });
  load();
 }
+export const renderGoals=header=>header('Metas','Quanto você quer vender no mês e o que falta para chegar lá.')+'<div id="goals-view"><section class="card cardpad" role="status">Buscando a meta…</section></div>';
 export function mountHome(root,state){
- const today=document.querySelector('#home-today');
- loadToday().then(data=>{if(today.isConnected)today.innerHTML=todayBlock(data)}).catch(()=>{});
- root.addEventListener('click',event=>{const link=event.target.closest('[data-home]');if(link)openSales(link.dataset.home,link.dataset.filter||'')});
+ const today=root.querySelector('#home-today'),body=root.querySelector('#home-body'),picker=document.querySelector('#home-range');let turn=0;
+ loadToday().then(data=>{if(today.isConnected)today.innerHTML=alertStrip(data)}).catch(()=>{});
+ root.addEventListener('click',event=>{
+  const link=event.target.closest('[data-home]');if(link){openSales(link.dataset.home,link.dataset.filter||'');return}
+  const go=event.target.closest('[data-go]');if(go&&!event.ctrlKey&&!event.metaKey&&!event.shiftKey){event.preventDefault();window.dispatchEvent(new CustomEvent('icomm:navigate',{detail:{route:go.dataset.go}}))}
+ });
+ picker.addEventListener('change',()=>{range=picker.value;memory(range);animate(body,[{opacity:1},{opacity:.45}],{duration:150,fill:'forwards'});load(false)});
  const company=state.finance.total>0?`<p class="home-company">As despesas da empresa somam <b>${brl(state.finance.total)}</b>. <a href="#finance">Ver despesas</a></p>`:'';
- const show=html=>{if(!root.isConnected)return;root.innerHTML=html+company;
-  // Larguras definidas por script: a política de segurança não aceita estilo no HTML.
-  for(const part of root.querySelectorAll('[data-grow]'))part.style.flexGrow=part.dataset.grow;
-  for(const bar of root.querySelectorAll('[data-width]'))bar.style.width=bar.dataset.width+'%'};
- const period='?'+new URLSearchParams({from:daysAgo(29),to:daysAgo(0)});
- Promise.all(['report','audit','ads'].map(name=>request(`sales/${name}${period}`))).then(([report,audit,ads])=>{
-  if(!report.orders.length){show(begin());return}
-  show((hero(report.summary)||begin(report.summary))+`<div id="home-goal"></div><div class="home-columns">${attention(report,audit,ads)}${pace(report)}</div>`);
-  const goal=root.querySelector('#home-goal');if(goal)mountGoal(goal);
- }).catch(error=>show(`${begin()}<div class="notice"><span>${icon('Info')}</span><div><strong>As vendas não puderam ser carregadas</strong><p>${e(error.message)}</p></div></div>`));
+ // Larguras definidas por script: a política de segurança não aceita estilo no HTML.
+ const size=()=>{for(const part of body.querySelectorAll('[data-grow]'))part.style.flexGrow=part.dataset.grow;for(const bar of body.querySelectorAll('[data-width]'))bar.style.width=bar.dataset.width+'%'};
+ async function load(first){
+  const current=++turn,days=Number(range),from=daysAgo(days),to=daysAgo(0),period='?'+new URLSearchParams({from,to}),old='?'+new URLSearchParams({from:daysAgo(2*days+1),to:daysAgo(days+1)});
+  const alive=()=>current===turn&&body.isConnected;
+  try{
+   const [report,before,audit,ads,stock,orders]=await Promise.all([request('sales/report'+period),request('sales/report'+old),request('sales/audit'+period),request('sales/ads'+period),request('ops/stock').catch(()=>null),request('ops/orders').catch(()=>null)]);if(!alive())return;if(orders)markNews(orders.events);
+   animate(body,[{opacity:first?0:.45},{opacity:1}],{duration:260});
+   if(!report.orders.length&&!before.orders.length){body.innerHTML=begin()+company;return}
+   const s=report.summary,b=before.summary,revenue=Number(s.revenue),average=s.orders?revenue/s.orders:0,oldAverage=b.orders?Number(b.revenue)/b.orders:0,low=stock?stock.stock.filter(i=>['low','out'].includes(i.level)).length:null;
+   const values={revenue:[revenue,brl],orders:[Number(s.orders),v=>whole(Math.round(v))],average:[average,brl],low:[low||0,v=>{const n=Math.round(v);return `${whole(n)} ${n===1?'produto':'produtos'}`}]};
+   body.innerHTML=`<div class="metrics">${tile('sales','Receita bruta','DollarSign','revenue',trend(revenue,Number(b.revenue),brl))}${tile('orders','Pedidos','ShoppingCart','orders',trend(Number(s.orders),Number(b.orders),v=>plural(v,'pedido','pedidos')))}${tile('sales','Ticket médio','Ticket','average',trend(average,oldAverage,brl))}${low===null?'':tile('stock','Estoque baixo','TriangleAlert','low',`<span class="tile-link">Ver alertas de estoque ${icon('ArrowRight')}</span>`,'is-warn')}</div>
+    <div class="home-grid"><section class="card cardpad"><div class="card-title"><div><h2>Evolução das vendas</h2><p>Receita bruta ao longo do período</p></div><div class="evo-key" aria-hidden="true"><span class="is-now">Atual</span><span>Anterior</span></div></div><div class="evo-box" id="evolution"></div></section>
+    <section class="card cardpad"><div class="card-title"><div><h2>Vendas por canal</h2><p>Participação na receita bruta</p></div></div><div id="channels">${revenue?'':'<p class="data-note">Nenhuma venda neste período.</p>'}</div></section></div>
+    <div class="home-grid">${orders?recentTable(orders.orders):''}${stock?stockAlerts(stock):''}</div>
+    <div class="home-grid is-even">${attention(report,audit,ads)}<div id="home-goal"></div></div>${hero(s)||begin(s)}${company}`;
+   size();stagger(body.querySelectorAll('.tile'));
+   for(const box of body.querySelectorAll('[data-count-up]')){const [value,format]=values[box.dataset.countUp];countUp(box,value,format)}
+   mountEvolution(body.querySelector('#evolution'),compareSeries(report.orders,before.orders,from,to));
+   if(revenue)mountDonut(body.querySelector('#channels'),s.channels.map(c=>({label:channelNames[c.channel],value:Number(c.revenue)})).filter(c=>c.value>0).sort((x,y)=>y.value-x.value),'Receita total');
+   mountGoal(body.querySelector('#home-goal'));
+  }catch(error){if(alive()){animate(body,[{opacity:0},{opacity:1}],{duration:200});body.innerHTML=`<div class="errorbox sales-retry" role="alert"><p>As vendas não puderam ser carregadas. ${e(error.message)}</p><button type="button" class="btn small" id="home-retry">Tentar de novo</button></div>`;body.querySelector('#home-retry').addEventListener('click',()=>load(true))}}
+ }
+ load(true);
 }

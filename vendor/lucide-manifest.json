@@ -42,7 +42,24 @@
     "Wifi",
     "ShieldCheck",
     "Truck",
-    "Bell"
+    "Bell",
+    "LayoutGrid",
+    "ShoppingBag",
+    "ShoppingCart",
+    "Megaphone",
+    "Tag",
+    "Target",
+    "Users",
+    "Receipt",
+    "Plug",
+    "DollarSign",
+    "Ticket",
+    "TriangleAlert",
+    "TrendingUp",
+    "Calendar",
+    "ChevronDown",
+    "Undo2",
+    "ExternalLink"
   ],
-  "bytes": 8686
+  "bytes": 11960
 }

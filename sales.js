@@ -1,5 +1,7 @@
 import {request,esc as e,money as brl,pct,numeric,date} from './api.js';
 import {icon} from './icons.js';
+import {count,clear,search as searchBox,sync} from './filtros.js';
+import {expand,enter,stagger} from './motion.js';
 import {bars,timeline} from './graficos.js';
 import {productsView,listenProducts} from './produtos.js';
 import {mountSheets} from './planilhas.js';
@@ -7,7 +9,7 @@ import {promoTester,mountTester} from './promocoes.js';
 import {centralView} from './central.js';
 
 const channelNames={ML:'Mercado Livre',SHOPEE:'Shopee',TIKTOK:'TikTok Shop'};
-const tabs=[['report','Vendas'],['products','Produtos'],['audit','Auditoria'],['ads','Anúncios'],['center','Central de promoções'],['promotions','Promoções'],['setup','Custos e taxas'],['connections','Conexões']];
+const tabs=[['report','Vendas'],['products','Produtos'],['audit','Auditoria'],['ads','Anúncios'],['center','Central de promoções'],['promotions','Impacto no lucro'],['setup','Custos e taxas'],['connections','Conexões']];
 const tones={OK:'good',Conferido:'good','Dá lucro':'good',Prejuízo:'bad','Recebido a menos':'bad','Repasse atrasado':'bad','Dá prejuízo':'bad','Gastou sem vender':'bad','Cancelado com custo':'bad',Cancelado:'neutral','A receber':'neutral','Sem gasto':'neutral',Alto:'good',Baixo:'neutral'};
 const fixes={'Sem custo':'Informe o custo em Custos e taxas.','Sem imposto':'Informe o imposto em Custos e taxas.','Sem taxa':'Preencha as taxas do canal em Custos e taxas.','Sem envio':'O custo de envio do Mercado Livre ainda não chegou.','Sem valor':'O pedido chegou com valor zero.','Sem itens':'O pedido chegou sem produtos.'};
 const reviews={open:'A verificar',claimed:'Contestado',resolved:'Resolvido',accepted:'Aceito'};
@@ -42,11 +44,17 @@ const clock=()=>new Intl.DateTimeFormat('pt-BR',{timeZone:'America/Sao_Paulo',ho
 const dated=id=>!['setup','connections','promotions','center'].includes(id);
 const presets=['0','6','29','89'],savedPreset=remember('days'),savedTab=remember('tab');
 const period={from:daysAgo(presets.includes(savedPreset)?Number(savedPreset):29),to:daysAgo(0)};
+// Cada tela do menu mostra só as suas áreas.
+const areas={sales:['report','products','audit','setup'],ads:['ads'],promos:['center','promotions'],connections:['connections']};
+const titles={sales:['Financeiro','Quanto sobra de cada pedido, se o repasse veio certo e o custo de cada produto.'],ads:['Anúncios','Quanto cada campanha gastou, quanto trouxe e o melhor horário para aumentar a verba.'],promos:['Promoções','O que as plataformas oferecem para a sua conta e o que vale a pena.'],connections:['Integrações','As contas ligadas ao LT Gestão e as planilhas enviadas.']};
+const areaOf=id=>Object.keys(areas).find(a=>areas[a].includes(id));
+let area='sales';
 let tab=tabs.some(([id])=>id===savedTab)?savedTab:'report',situation='',search='',sort='recent',data=null,sequence=0;
 
-export function renderSales(header){
- return header('Vendas e lucro','Quanto sobra de cada pedido, se o repasse veio certo e se os anúncios valem a pena.')+`<div id="sales-view">
-  <div class="sales-controls"><div class="tabs" role="group" aria-label="Áreas de vendas">${tabs.map(([id,label])=>`<button type="button" data-sales-tab="${id}" aria-pressed="${tab===id}" class="${tab===id?'selected':''}">${label}</button>`).join('')}</div>
+export function renderSales(header,route='sales'){
+ area=route;if(!areas[area].includes(tab)){const last=remember('tab-'+area);tab=areas[area].includes(last)?last:areas[area][0];situation='';search=''}
+ return header(...titles[area])+`<div id="sales-view">
+  <div class="sales-controls"><div class="tabs" role="group" aria-label="Áreas de vendas" ${areas[area].length>1?'':'hidden'}>${tabs.filter(([id])=>areas[area].includes(id)).map(([id,label])=>`<button type="button" data-sales-tab="${id}" aria-pressed="${tab===id}" class="${tab===id?'selected':''}">${label}</button>`).join('')}</div>
   <form id="sales-period" novalidate ${dated(tab)?'':'hidden'}><select name="preset" aria-label="Período rápido"><option value="">Personalizado</option><option value="0">Hoje</option><option value="6">7 dias</option><option value="29">30 dias</option><option value="89">90 dias</option></select><input type="date" name="from" aria-label="Data inicial" value="${period.from}" required><input type="date" name="to" aria-label="Data final" value="${period.to}" required><button class="btn small">Consultar</button><p id="sales-period-error" class="sales-error" role="alert" hidden></p></form></div>
   <div class="sales-status"><p id="sales-status" role="status"></p><details id="sales-help"><summary>Entenda os termos</summary><dl></dl></details></div>
   <div id="sales-content"></div></div>`;
@@ -76,7 +84,7 @@ function reportView({summary:s,orders}){
  ${paceCard(orders)}
  <section class="card"><div class="cardhead"><div><h2>Resultado por canal</h2><p>Custos e lucro somam só os pedidos com todos os dados.</p></div></div>${table([['Canal'],['Pedidos',1],['Faturamento',1],['Taxas',1],['Envio',1],['Produtos',1],['Imposto',1],['Lucro',1],['Margem',1]],s.channels.map(c=>`<tr><td><b>${channelNames[c.channel]}</b></td><td class="right">${whole(c.complete)} de ${whole(c.orders)}</td><td class="right">${brl(c.revenue)}</td><td class="right">${brl(c.fees)}</td><td class="right">${brl(c.shipping)}</td><td class="right">${brl(c.cost)}</td><td class="right">${brl(c.tax)}</td><td class="right"><b>${signed(c.profit)}</b></td><td class="right">${pct(c.margin)}</td></tr>`))}</section>
  <section class="card"><div class="cardhead"><div><h2>Pedidos</h2><p>Abra um pedido para ver a conta completa.</p></div><button type="button" class="btn small" data-sales-export>${icon('Download')}<span>Baixar planilha</span></button></div>
- <div class="sales-tools"><input type="search" id="sales-search" placeholder="Buscar pedido, produto ou SKU" aria-label="Buscar pedido, produto ou SKU" value="${e(search)}"><select id="sales-sort" aria-label="Ordenar pedidos">${Object.entries(sorts).map(([k,[label]])=>`<option value="${k}" ${sort===k?'selected':''}>${label}</option>`).join('')}</select></div>
+ <div class="toolbar in-card" id="sales-bar">${searchBox('sales-search','Buscar pedido, produto ou SKU',e(search))}<select id="sales-sort" aria-label="Ordenar pedidos">${Object.entries(sorts).map(([k,[label]])=>`<option value="${k}" ${sort===k?'selected':''}>${label}</option>`).join('')}</select>${count(selectOrders(orders).length,'pedido','pedidos',Boolean(search.trim()||situation))}${clear(Boolean(search.trim()||situation))}</div>
  <div class="sales-filters" role="group" aria-label="Filtrar por situação"><button type="button" class="btn small ${situation?'':'primary'}" aria-pressed="${!situation}" data-sales-situation="">Todos (${orders.length})</button>${Object.entries(s.situations).sort((a,b)=>b[1]-a[1]).map(([k,n])=>`<button type="button" class="btn small ${situation===k?'primary':''}" aria-pressed="${situation===k}" data-sales-situation="${e(k)}">${e(k)} (${n})</button>`).join('')}</div>
  <div id="sales-orders">${orderRows(orders)}</div></section>`;
 }
@@ -129,6 +137,9 @@ function effort(r){
  const extra=`Para ganhar o mesmo que hoje, venda ${Math.ceil((r.growth-1)*100)}% a mais`;
  return Number(r.units)?`${extra}: ${whole(Math.ceil(r.units*r.growth))} peças por mês em vez de ${whole(r.units)}.`:extra+'.';
 }
+// Resultados dia a dia: buscados só quando a campanha é aberta.
+const dayName=d=>new Intl.DateTimeFormat('pt-BR',{day:'2-digit',month:'short',timeZone:'UTC'}).format(new Date(d)).replace('.','');
+const adDays=rows=>rows.length?rows.map(d=>`<div><span>${d.period_start&&d.period_start!==d.day?`${dayName(d.period_start)} a ${dayName(d.day)}`:dayName(d.day)}</span><span>${whole(d.clicks)} ${Number(d.clicks)===1?'clique':'cliques'}</span><span>${brl(d.spend)} investidos</span><b>${brl(d.revenue)} em vendas</b></div>`).join(''):'<p class="data-note">Sem gasto dia a dia neste período.</p>';
 let promoChannel='';
 const central={channel:'',high:false};
 function promotionsView({rows}){
@@ -147,7 +158,8 @@ function adsView({summary:s,rows,hours}){
  if(!rows.length)return `${hoursCard(hours)}<section class="card">${blank('Nenhuma campanha neste período','Envie a planilha de anúncios em Conexões, ou escolha um período maior.',goTo('connections','Enviar planilha'))}</section>`;
  return `${hoursCard(hours)}<div class="metrics">${metric('Investido',brl(s.spend),'Todas as campanhas do período')}${metric('Vendas atribuídas',brl(s.revenue),'Segundo as plataformas')}${metric('ACOS',pct(s.acos),'Gasto dividido pelas vendas')}${metric('Campanhas no vermelho',whole(s.losing),`ROAS geral ${ratio(s.roas)}`)}</div>
  ${s.includes_organic?`<div class="notice sales-notice"><span>${icon('Info')}</span><div><strong>O retorno do TikTok parece maior do que é</strong><p>As campanhas GMV Max somam vendas orgânicas. Por isso, aparecem como “Lucro a confirmar”.</p></div></div>`:''}
- ${rows.some(r=>r.period_start&&r.period_start<period.from)?`<div class="notice sales-notice"><span>${icon('Info')}</span><div><strong>Parte do gasto é de antes do período escolhido</strong><p>Planilha sem dia a dia conta o gasto inteiro no último dia. Aqui entra gasto desde ${date(rows.filter(r=>r.period_start).map(r=>r.period_start).sort()[0]+'T12:00:00-03:00')}. Para separar certo, baixe o relatório dia a dia.</p></div></div>`:''}<section class="card"><div class="cardhead"><div><h2>Campanhas</h2><p>O ACOS máximo é a sua margem no canal antes dos anúncios. Acima dele, a campanha perde dinheiro.</p></div></div>${table([['Campanha'],['Investido',1],['Vendas',1],['Pedidos',1],['Custo por clique',1],['ACOS',1],['ACOS máximo',1],['Resultado',1],['Situação']],rows.map(r=>`<tr><td><b>${e(r.name||r.campaign_id)}</b><small>${channelNames[r.channel]}${r.status==='active'?'':r.status==='paused'?' · pausada':' · encerrada'}</small></td><td class="right">${brl(r.spend)}</td><td class="right">${brl(r.revenue)}</td><td class="right">${whole(r.orders)}</td><td class="right">${brl(r.cpc)}</td><td class="right">${pct(r.acos)}</td><td class="right">${pct(r.break_even_acos)}</td><td class="right">${signed(r.result)}</td><td>${tag(r.situation)}</td></tr>`))}</section>`;
+ ${rows.some(r=>r.period_start&&r.period_start<period.from)?`<div class="notice sales-notice"><span>${icon('Info')}</span><div><strong>Parte do gasto é de antes do período escolhido</strong><p>Planilha sem dia a dia conta o gasto inteiro no último dia. Aqui entra gasto desde ${date(rows.filter(r=>r.period_start).map(r=>r.period_start).sort()[0]+'T12:00:00-03:00')}. Para separar certo, baixe o relatório dia a dia.</p></div></div>`:''}<section class="card"><div class="cardhead"><div><h2>Campanhas</h2><p>O ACOS máximo é a sua margem no canal antes dos anúncios. Acima dele, a campanha perde dinheiro.</p></div></div><div class="ad-list">${rows.map((r,i)=>`<article class="ad-row"><button type="button" class="ad-head" aria-expanded="false" aria-controls="ad-${i}" data-ad="${i}"><span class="ad-name"><b>${e(r.name||r.campaign_id)}</b><small>${channelNames[r.channel]}${r.status==='active'?'':r.status==='paused'?' · pausada':' · encerrada'}</small></span><span class="ad-num"><small>Investido</small>${brl(r.spend)}</span><span class="ad-num"><small>Vendas</small>${brl(r.revenue)}</span><span class="ad-num"><small>Resultado</small>${signed(r.result)}</span>${tag(r.situation)}<span class="ad-more"><em>Ver resultados diários</em>${icon('ChevronDown')}</span></button>
+ <div class="ad-panel" id="ad-${i}" hidden><dl class="ad-facts">${[['Pedidos',whole(r.orders)],['Custo por clique',brl(r.cpc)],['ACOS',pct(r.acos)],['ACOS máximo',pct(r.break_even_acos)]].map(([k,v])=>`<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl><div class="ad-days" role="region" tabindex="0" aria-label="Resultados diários de ${e(r.name||r.campaign_id)}"></div></div></article>`).join('')}</div></section>`;
 }
 
 function setupView({costs,fees,params}){
@@ -170,12 +182,13 @@ async function showOlist(card){
 }
 
 // Abre uma área já filtrada; usada pelos atalhos da tela inicial.
-export function openSales(id,filter=''){tab=id;situation=filter;search='';remember('tab',id);window.dispatchEvent(new CustomEvent('icomm:navigate',{detail:{route:'sales'}}))}
+export function openSales(id,filter=''){tab=id;situation=filter;search='';remember('tab',id);window.dispatchEvent(new CustomEvent('icomm:navigate',{detail:{route:areaOf(id)}}))}
 
 // Volta da página do Mercado Livre: abre Conexões e limpa o endereço.
 if(new URLSearchParams(location.search).get('tab')==='anuncios')tab='ads';
 window.addEventListener('icomm:navigate',event=>{if(event.detail?.area==='anuncios')tab='ads'});
 let returned=new URLSearchParams(location.search).get('conexao')||'';
+export const firstRoute=returned?'connections':'';
 if(returned){tab='connections';history.replaceState(null,'',location.pathname+location.hash)}
 
 export function mountSales(root,toast){
@@ -190,11 +203,12 @@ export function mountSales(root,toast){
  const submitButton=f=>f.querySelector('button:not([type=button])');
  const load=async()=>{
   const current=++sequence;data=null;status.textContent='Buscando dados…';content.innerHTML='<section class="card cardpad sales-loading" aria-hidden="true"><i></i><i></i><i></i></section>';
-  try{const result=await request('sales/'+tab+(dated(tab)?'?'+new URLSearchParams(period):''));if(current!==sequence||!root.isConnected)return;data=result;paint();if(failed){failed=false;window.dispatchEvent(new CustomEvent('icomm:data-mode',{detail:{offline:false}}))}status.textContent=`Atualizado às ${clock()}`}
+  try{const result=await request('sales/'+tab+(dated(tab)?'?'+new URLSearchParams(period):''));if(current!==sequence||!root.isConnected)return;data=result;paint();enter(content);stagger(content.querySelectorAll('.metric'));if(failed){failed=false;window.dispatchEvent(new CustomEvent('icomm:data-mode',{detail:{offline:false}}))}status.textContent=`Atualizado às ${clock()}`}
   catch(error){if(current===sequence&&root.isConnected){failed=true;status.textContent='Não foi possível atualizar.';content.innerHTML=`<div class="errorbox sales-retry" role="alert"><p>${e(error.message)}</p><button type="button" class="btn small" data-sales-retry>Tentar de novo</button></div>`}}
  };
  const open=id=>{
-  tab=id;situation='';search='';leaving=null;remember('tab',tab);
+  if(!areas[area].includes(id)){openSales(id);return}
+  tab=id;remember('tab-'+area,id);situation='';search='';leaving=null;remember('tab',tab);
   for(const button of root.querySelectorAll('.tabs [data-sales-tab]')){const on=button.dataset.salesTab===tab;button.classList.toggle('selected',on);button.setAttribute('aria-pressed',String(on))}
   form.hidden=!dated(tab);paintHelp();load();
  };
@@ -204,7 +218,7 @@ export function mountSales(root,toast){
  root.addEventListener('input',event=>{
   const f=event.target.closest('form');
   if(f&&f!==form&&!['sales-defaults','sheet-form'].includes(f.id)){f.dataset.changed='1';leaving=null;delete f.dataset.confirm;clean(f);submitButton(f).textContent='Salvar'}
-  if(event.target.id==='sales-search'){search=event.target.value;$('#sales-orders').innerHTML=orderRows(data.orders)}
+  if(event.target.id==='sales-search'){search=event.target.value;$('#sales-orders').innerHTML=orderRows(data.orders);sync($('#sales-bar'),{n:selectOrders(data.orders).length,one:'pedido',many:'pedidos',on:Boolean(search.trim()||situation)})}
  });
  root.addEventListener('change',event=>{if(event.target.id==='sales-sort'){sort=event.target.value;$('#sales-orders').innerHTML=orderRows(data.orders)}});
  root.addEventListener('click',async event=>{
@@ -226,11 +240,22 @@ export function mountSales(root,toast){
    try{if(action==='connect'){location.assign((await request('ops/olist',{action})).url);return}await request('ops/push',{action});toast('Olist atualizada.');showOlist($('#olist-card'))}
    catch(error){toast(error.message,true);button.disabled=false;button.textContent=text}
   }else if(hit('[data-sales-retry]'))load();
+  else if(hit('[data-ad]')){
+   const head=hit('[data-ad]'),panel=root.querySelector('#ad-'+head.dataset.ad),opening=head.getAttribute('aria-expanded')!=='true',box=panel.querySelector('.ad-days');
+   head.setAttribute('aria-expanded',String(opening));head.querySelector('.ad-more em').textContent=opening?'Ocultar resultados':'Ver resultados diários';
+   if(opening&&!box.dataset.ready){
+    const r=data.rows[Number(head.dataset.ad)];head.setAttribute('aria-busy','true');
+    try{const {days}=await request('sales/ad-days?'+new URLSearchParams({...period,channel:r.channel,campaign:r.campaign_id}));box.innerHTML=adDays(days);box.dataset.ready='1'}
+    catch(error){box.innerHTML=`<p class="sales-error">${e(error.message)}</p>`}
+    head.removeAttribute('aria-busy');if(head.getAttribute('aria-expanded')!=='true')return;
+   }
+   expand(panel,opening);
+  }
   else if(hit('[data-hour-channel]')){hourChannel=hit('[data-hour-channel]').dataset.hourChannel;const card=$('#hours-card');card.outerHTML=hoursCard(data.hours);$(`[data-hour-channel=${hourChannel}]`).focus()}
   else if(hit('[data-promo-channel]')){promoChannel=hit('[data-promo-channel]').dataset.promoChannel;situation='';paint();$(`[data-promo-channel=${promoChannel}]`).focus()}
   else if(hit('[data-central-channel]')){central.channel=hit('[data-central-channel]').dataset.centralChannel;central.high=false;paint();$(`[data-central-channel=${central.channel}]`).focus()}
   else if(hit('[data-central-high]')){central.high=!central.high;paint();$('[data-central-high]')?.focus()}
-  else if(hit('[data-sales-clear]')){situation='';search='';paint();$('#sales-search').focus()}
+  else if(hit('[data-sales-clear],[data-clear]')){situation='';search='';paint();$('#sales-search').focus()}
   else if(hit('[data-sales-export]')){
    const link=document.createElement('a');link.href=URL.createObjectURL(new Blob([orderSheet(data.orders)],{type:'text/csv;charset=utf-8'}));link.download=`vendas-${period.from}-a-${period.to}.csv`;link.click();
    setTimeout(()=>URL.revokeObjectURL(link.href),1000);toast('Planilha baixada com os pedidos da lista.');

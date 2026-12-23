@@ -11,7 +11,7 @@
   "display_override": ["standalone", "minimal-ui"],
   "orientation": "any",
   "background_color": "#f1f5f3",
-  "theme_color": "#0e4536",
+  "theme_color": "#ffffff",
   "categories": ["business", "finance", "productivity"],
   "prefer_related_applications": false,
   "icons": [

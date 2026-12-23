@@ -117,6 +117,7 @@ export function createCloud({url,key,domain='notifica.local',fetch=globalThis.fe
    const [a,b]=period(p),w=workspace(),[rows,...byChannel]=await Promise.all([rpc('icomm_ads_report',{w,date_from:a,date_to:b}),...CHANNELS.map(c=>rpc('icomm_channel_hours',{w,channel_code:c}))]),hours=Object.fromEntries(CHANNELS.map((c,i)=>[c,byChannel[i]])),spend=sum(rows,'spend'),revenue=sum(rows,'revenue');
    return {summary:{spend,revenue,acos:revenue?spend/revenue:null,roas:spend?revenue/spend:null,losing:rows.filter(r=>['Dá prejuízo','Gastou sem vender'].includes(r.situation)).length,includes_organic:rows.some(r=>r.includes_organic)},rows,hours};
   },
+  async 'ad-days'(p){const [a,b]=period(p);need(CHANNELS.includes(p.get('channel')),'Canal inválido.');return {days:await get('icomm_ad_daily',mine({select:'day,period_start,spend,clicks,orders,revenue',channel:'eq.'+p.get('channel'),campaign_id:'eq.'+String(p.get('campaign')||'').slice(0,200),day:['gte.'+a,'lte.'+b],order:'day.desc'}))}},
   promotions:async()=>({rows:await rpc('icomm_promotions_report',{w:workspace()})}),
   async center(){const [rows,campaigns,entries]=await Promise.all([rpc('icomm_promotions_report',{w:workspace()}),all('icomm_campaigns',mine({select:'*',order:'register_until.asc.nullslast'})).catch(()=>[]),all('icomm_promotions',mine({select:'promotion_id,listing_id,entry_price',entry_price:'not.is.null',order:'promotion_id,listing_id'})).catch(()=>[])]),entry=new Map(entries.map(x=>[x.promotion_id+'|'+x.listing_id,Number(x.entry_price)]));return {rows:rows.map(r=>({...r,entry_price:entry.get(r.promotion_id+'|'+r.listing_id)??null})),campaigns}},
   setup,
@@ -217,6 +218,12 @@ export function createCloud({url,key,domain='notifica.local',fetch=globalThis.fe
   },
   async alerts(){const [set,status]=await Promise.all([settings(),olistStatus()]);return {settings:set,status}},
  };
+ // O ajuste vai para a Olist, que repassa a quantidade aos anúncios. O servidor confere se o saldo ainda é o que a pessoa viu.
+ async function adjustStock(b){
+  const quantity=Number(b.quantity),expected=Number(b.expected);
+  need(Number.isInteger(quantity)&&quantity>=0&&quantity<=99999,'Use um número inteiro entre 0 e 99.999.');need(Number.isFinite(expected),'Atualize a tela antes de ajustar.');
+  return service('estoque/ajustar',{body:{workspace_id:workspace(),product_id:Number(b.product_id),quantity,expected},busy:'O ajuste de estoque pela Olist ainda não foi ativado.'});
+ }
  async function saveAlerts(b){
   const row={};for(const f of FLAGS){need(typeof b[f]==='boolean','Preferência de aviso inválida.');row[f]=b[f]}
   for(const [name,[label,low,high]] of Object.entries(LIMITS)){const t=String(b[name]??'').trim(),n=Number(t);need(t&&Number.isFinite(n),`${label}: informe um número.`);need(n>=low&&n<=high,`${label}: use um valor entre ${low} e ${high}.`);row[name]=n}
@@ -379,6 +386,7 @@ export function createCloud({url,key,domain='notifica.local',fetch=globalThis.fe
   if(area==='ops'){
    if(name==='push')return push(method,b);if(name==='team')return write?saveTeam(b):team();
    if(name==='olist'&&write)return opens((await service('notifica/api/olist/connect',{body:{}})).url,'https://accounts.tiny.com.br/','da Olist');
+   if(write&&name==='stock-adjust')return adjustStock(b);
    if(write&&name==='alerts')return saveAlerts(b);if(!write&&ops[name])return ops[name]();
   }
   if(route==='state')return state();if(route==='catalog/page')return catalogPage(p);

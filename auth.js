@@ -16,10 +16,10 @@ async function loadSession(){
     if(!data.workspace_id){workspaceScreen(data);return false;}
     document.body.dataset.auth='ready';
     document.querySelector('.workspace div').firstChild.textContent=(data.workspaces.find(w=>w.id===data.workspace_id)?.name||'Minha operação');
-    document.querySelector('.workspace small').textContent='';
+    document.querySelector('.workspace small').textContent=data.email;
     const switcher=document.querySelector('.workspace');switcher.setAttribute('role','button');switcher.tabIndex=0;switcher.setAttribute('aria-label','Escolher operação');switcher.title='Trocar de operação';
     let account=document.querySelector('#cloud-account');
-    if(!account){account=document.createElement('button');account.id='cloud-account';account.className='btn small';account.type='button';account.textContent='Sair';account.title='Sair de '+data.email;document.querySelector('.topright').prepend(account);account.addEventListener('click',logout);}
+    if(!account){account=document.createElement('button');account.id='cloud-account';account.className='btn small side-exit';account.type='button';account.textContent='Sair';account.title='Sair de '+data.email;document.querySelector('.side-foot').append(account);account.addEventListener('click',logout);}
     return true;
   }catch(error){if(error.authenticationRequired){window.dispatchEvent(new CustomEvent('icomm:storage-mode',{detail:{cloud:true}}));await clearSnapshot().catch(()=>{});loginScreen();return false;}const snapshot=await readSnapshot().catch(()=>null);if(snapshot&&snapshot.data.storage?.provider==='sqlite'){document.body.dataset.auth='local';return true;}throw error;}
 }

@@ -1,5 +1,5 @@
 import {icon} from './icons.js';
-import {sections,sectionOf} from './nav.js';
+import {quick,sectionOf} from './nav.js';
 import {esc,date} from './api.js';
 import {openDialog,closeDialog,showToast} from './motion.js';
 import {readSnapshot} from './offline-store.js';
@@ -16,7 +16,7 @@ status.after(update);
 const installButton=document.createElement('button');installButton.id='install-app';installButton.className='btn small install-button';installButton.type='button';installButton.title='Instalar ou gerenciar aplicativo';installButton.setAttribute('aria-label','Instalar ou gerenciar aplicativo');installButton.innerHTML=icon('Smartphone')+'<span>Instalar</span>';
 document.querySelector('.topright').prepend(installButton);
 const mobile=document.createElement('nav');mobile.className='mobile-navigation';mobile.setAttribute('aria-label','Navegação do aplicativo');
-mobile.innerHTML=sections.map(x=>`<a href="#${x.routes[0][0]}" data-mobile-route="${x.routes[0][0]}">${icon(x.glyph)}<span>${x.label}</span>${x.badge?`<b class="nav-badge" data-badge="${x.badge}" hidden></b>`:''}</a>`).join('');
+mobile.innerHTML=quick.map(x=>`<a href="#${x.route}" data-mobile-route="${x.route}">${icon(x.glyph)}<span>${x.label}</span>${x.badge?`<b class="nav-badge" data-badge="${x.badge}" hidden></b>`:''}</a>`).join('')+`<button type="button" data-mobile-menu>${icon('Menu')}<span>Menu</span></button>`;
 document.body.append(mobile);
 const help=document.createElement('dialog');help.id='pwa-help';help.className='pwa-help';help.setAttribute('aria-labelledby','pwa-title');document.body.append(help);
 
@@ -89,6 +89,7 @@ help.addEventListener('cancel',event=>{event.preventDefault();closeDialog(help)}
 document.addEventListener('click',event=>{
   const closer=event.target.closest('[data-close-pwa]');if(closer){closeDialog(closer.closest('dialog')).then(activeNavigation);return}
   if(event.target.closest('[data-install-pwa]')){showInstall();return}
+  if(event.target.closest('[data-mobile-menu]')){window.dispatchEvent(new CustomEvent('icomm:menu'));return}
   const route=event.target.closest('[data-mobile-route]');
   if(route&&!event.ctrlKey&&!event.metaKey&&!event.shiftKey&&!event.altKey){event.preventDefault();window.dispatchEvent(new CustomEvent('icomm:navigate',{detail:{route:route.dataset.mobileRoute}}));return}
   const exportLink=event.target.closest('a[href^="/api/export"]');if(exportLink&&offline){event.preventDefault();notify('Conecte-se ao servidor para exportar dados ou criar um backup.',true);return}
@@ -105,7 +106,7 @@ document.querySelector('#apply-update').addEventListener('click',()=>{
 document.addEventListener('input',event=>{const form=event.target.closest('#main form,#modal form');if(form&&event.target.id!=='search')form.dataset.dirty='true'});
 function offerUpdate(){if(registration?.waiting)update.hidden=false}
 // Aviso tocado no celular: abre a área certa. Os endereços antigos (?tab=) continuam valendo.
-const tabRoutes={vendas:'orders',pedidos:'orders',estoque:'stock',ajustes:'alerts',anuncios:'sales'};
+const tabRoutes={vendas:'orders',pedidos:'orders',estoque:'stock',ajustes:'alerts',anuncios:'ads'};
 const goTab=url=>{const area=new URL(url,location.href).searchParams.get('tab'),route=tabRoutes[area];if(route)window.dispatchEvent(new CustomEvent('icomm:navigate',{detail:{route,area}}))};
 navigator.serviceWorker?.addEventListener('message',event=>{if(event.data?.type==='navigate')goTab(event.data.url)});
 if('serviceWorker'in navigator&&window.isSecureContext){

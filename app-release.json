@@ -1,5 +1,5 @@
 {
-  "version": "806cf278fb9f8092",
+  "version": "a40929dd974ad963",
   "assets": [
     "/",
     "/api.js",
@@ -16,8 +16,8 @@
     "/ean.js",
     "/equipe.js",
     "/favicon.svg",
-    "/fonts/bricolage.woff2",
-    "/fonts/hanken.woff2",
+    "/filtros.js",
+    "/fonts/dm-sans.woff2",
     "/graficos.js",
     "/home.js",
     "/icons.js",
