@@ -75,7 +75,9 @@ async function checkConnection(){
 // Tela cheia no celular: esconde a faixa de gestos, que em alguns aparelhos o Android pinta de branco.
 // O navegador só aceita entrar em tela cheia depois de um toque; por isso ela volta no primeiro toque de cada abertura.
 const wideKey='lt-tela-cheia';let leftByUser=false;
-const wants=()=>{try{return localStorage.getItem(wideKey)==='1'}catch{return false}};
+// Ligada por padrão no aplicativo instalado; no navegador, só para quem marcar. A escolha da pessoa sempre vale.
+const openedAsApp=installed();
+const wants=()=>{let choice=null;try{choice=localStorage.getItem(wideKey)}catch{/* usa o padrão */}return choice===null?openedAsApp:choice==='1'};
 const goWide=()=>document.documentElement.requestFullscreen({navigationUI:'hide'});
 window.ltTelaCheia={possible:()=>Boolean(document.fullscreenEnabled)&&matchMedia('(pointer:coarse)').matches,on:wants,async set(on){
   try{localStorage.setItem(wideKey,on?'1':'0')}catch{/* vale só até fechar */}
