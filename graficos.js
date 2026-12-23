@@ -1,4 +1,5 @@
 import {esc as e} from './api.js';
+import {mark} from './marcas.js';
 
 // Barras simples em SVG: sem estilo no HTML, porque a política de segurança não aceita.
 // items: {value, label (eixo), title (texto ao passar o mouse), strong (destaque)}
@@ -93,9 +94,9 @@ const esc2=v=>String(v).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'
 /** Rosca das vendas por canal. A fatia e a legenda se destacam juntas. */
 export function mountDonut(box,parts,center){
  const total=parts.reduce((s,p)=>s+p.value,0)||1,r=54,round=2*Math.PI*r;let at=0;
- const arcs=parts.map((p,i)=>{const share=p.value/total,arc=`<circle class="donut-part tone-${i+1}" data-part="${i}" cx="70" cy="70" r="${r}" stroke-dasharray="${(share*round).toFixed(2)} ${round.toFixed(2)}" stroke-dashoffset="${(-at*round).toFixed(2)}"/>`;at+=share;return arc}).join('');
+ const arcs=parts.map((p,i)=>{const share=p.value/total,arc=`<circle class="donut-part part-${p.code}" data-part="${i}" cx="70" cy="70" r="${r}" stroke-dasharray="${Math.max(1,share*round-(parts.length>1?2.5:0)).toFixed(2)} ${round.toFixed(2)}" stroke-dashoffset="${(-at*round).toFixed(2)}"/>`;at+=share;return arc}).join('');
  const whole=share=>share>0&&share<.01?'<1%':`${Math.round(share*100)}%`;
- box.innerHTML=`<div class="donut"><svg viewBox="0 0 140 140" aria-hidden="true"><g transform="rotate(-90 70 70)">${arcs}</g></svg><div class="donut-center"><span>${esc2(center)}</span><b>${brl(total)}</b></div></div><ul class="donut-key">${parts.map((p,i)=>`<li><button type="button" data-part="${i}" aria-label="${esc2(p.label)}: ${brl(p.value)}, ${whole(p.value/total)}"><i class="tone-${i+1}"></i><span>${esc2(p.label)}</span><b>${whole(p.value/total)}</b></button></li>`).join('')}</ul>`;
+ box.innerHTML=`<div class="donut"><svg viewBox="0 0 140 140" aria-hidden="true"><g transform="rotate(-90 70 70)">${arcs}</g></svg><div class="donut-center"><span>${esc2(center)}</span><b>${brl(total)}</b></div></div><ul class="donut-key">${parts.map((p,i)=>`<li><button type="button" data-part="${i}" aria-label="${esc2(p.label)}: ${brl(p.value)}, ${whole(p.value/total)}">${mark(p.code)}<span>${esc2(p.label)}</span><b>${whole(p.value/total)}</b></button></li>`).join('')}</ul>`;
  const label=box.querySelector('.donut-center span'),value=box.querySelector('.donut-center b');
  const pick=i=>{for(const part of box.querySelectorAll('.donut-part,.donut-key button')){part.classList.toggle('is-on',i!==null&&part.dataset.part===i);part.classList.toggle('is-off',i!==null&&part.dataset.part!==i)}label.textContent=i===null?center:parts[i].label;value.textContent=brl(i===null?total:parts[i].value)};
  const over=event=>pick(event.target.closest?.('[data-part]')?.dataset.part??null);

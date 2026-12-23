@@ -1,3 +1,4 @@
+import {mark} from './marcas.js';
 import {esc as e,money as brl,pct} from './api.js';
 
 const names={ML:'Mercado Livre',SHOPEE:'Shopee',TIKTOK:'TikTok Shop'},whole=v=>new Intl.NumberFormat('pt-BR').format(Number(v||0));
@@ -27,7 +28,7 @@ export function productRows(rows){
  // "Por peça" usa só a parte com conta completa, na proporção da venda.
  const each=r=>known(r)&&Number(r.complete_revenue)>0?Number(r.profit)/(Number(r.units)*Number(r.complete_revenue)/Number(r.revenue)):null;
  const signed=v=>v===null?'—':`<span class="${Number(v)<0?'sales-negative':''}">${brl(v)}</span>`;
- return `<div class="tablewrap"><table><thead><tr><th scope="col">Produto</th><th scope="col" class="right">Peças</th><th scope="col" class="right">Vendas</th><th scope="col" class="right">Lucro</th><th scope="col" class="right">Lucro por peça</th><th scope="col" class="right">Margem</th></tr></thead><tbody>${shown.slice(0,200).map(r=>`<tr><td><b>${e(r.title||r.sku)}</b>${main.has(r.sku+r.title)?' <span class="sales-tag good">Carro-chefe</span>':''}<small>${e(r.sku)}, ${r.channels.map(c=>names[c]).join(', ')}</small></td><td class="right">${whole(r.units)}</td><td class="right">${brl(r.revenue)}</td><td class="right"><b>${known(r)?signed(r.profit):'—'}</b></td><td class="right">${signed(each(r))}</td><td class="right">${known(r)?pct(r.margin):'—'}</td></tr>`).join('')}</tbody></table></div>${shown.length>200?`<p class="data-note sales-foot">Mostrando 200 de ${whole(shown.length)}.</p>`:''}`;
+ return `<div class="tablewrap"><table><thead><tr><th scope="col">Produto</th><th scope="col" class="right">Peças</th><th scope="col" class="right">Vendas</th><th scope="col" class="right">Lucro</th><th scope="col" class="right">Lucro por peça</th><th scope="col" class="right">Margem</th></tr></thead><tbody>${shown.slice(0,200).map(r=>`<tr><td><b>${e(r.title||r.sku)}</b>${main.has(r.sku+r.title)?' <span class="sales-tag good">Carro-chefe</span>':''}<small>${e(r.sku)}, ${r.channels.map(c=>mark(c,'is-small')+names[c]).join(' ')}</small></td><td class="right">${whole(r.units)}</td><td class="right">${brl(r.revenue)}</td><td class="right"><b>${known(r)?signed(r.profit):'—'}</b></td><td class="right">${signed(each(r))}</td><td class="right">${known(r)?pct(r.margin):'—'}</td></tr>`).join('')}</tbody></table></div>${shown.length>200?`<p class="data-note sales-foot">Mostrando 200 de ${whole(shown.length)}.</p>`:''}`;
 }
 export function listenProducts(root,rows){
  const repaint=()=>{const box=root.querySelector('#products-rows');if(box)box.innerHTML=productRows(rows())};

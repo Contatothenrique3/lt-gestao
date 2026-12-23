@@ -1,3 +1,4 @@
+import {mark} from './marcas.js';
 import {request,esc as e,money as brl,date} from './api.js';
 
 const names={SHOPEE:'Shopee',TIKTOK:'TikTok Shop',ML:'Mercado Livre'},kinds={orders:'Pedidos',payouts:'Repasses',ads:'Anúncios'};
@@ -49,7 +50,7 @@ export function mountSheets(root,toast){
  async function showHistory(){
   try{history=(await request('sales/sheets')).sheets}catch{return}
   if(!root.isConnected)return;
-  $('#sheet-history').innerHTML=history.length?`<section class="card"><div class="cardhead"><h2>Planilhas enviadas</h2></div><div class="tablewrap"><table><thead><tr><th>Arquivo</th><th>Conteúdo</th><th>Enviada em</th><th><span class="sales-hidden">Ação</span></th></tr></thead><tbody>${history.map(h=>`<tr><td><b>${e(h.filename||'Sem nome')}</b></td><td>${names[h.channel]}, ${count(h.rows,...(unit[h.kind]||unit.payouts))}</td><td>${date(h.created_at)}</td><td class="right"><button type="button" class="btn small" data-sheet-undo="${h.id}">Desfazer</button></td></tr>`).join('')}</tbody></table></div></section>`:'';
+  $('#sheet-history').innerHTML=history.length?`<section class="card"><div class="cardhead"><h2>Planilhas enviadas</h2></div><div class="tablewrap"><table><thead><tr><th>Arquivo</th><th>Conteúdo</th><th>Enviada em</th><th><span class="sales-hidden">Ação</span></th></tr></thead><tbody>${history.map(h=>`<tr><td><b>${e(h.filename||'Sem nome')}</b></td><td>${mark(h.channel,'is-small')}${names[h.channel]}, ${count(h.rows,...(unit[h.kind]||unit.payouts))}</td><td>${date(h.created_at)}</td><td class="right"><button type="button" class="btn small" data-sheet-undo="${h.id}">Desfazer</button></td></tr>`).join('')}</tbody></table></div></section>`:'';
  }
  root.addEventListener('submit',event=>{event.preventDefault();event.stopPropagation()});
  root.addEventListener('change',async event=>{

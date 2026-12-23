@@ -1,6 +1,7 @@
 // Pedidos, estoque e avisos: as mesmas regras do Olist Notifica, sobre as mesmas tabelas.
 import {request,esc as e,money as brl,numeric} from './api.js';
 import {icon} from './icons.js';
+import {mark,brandTag,codeOf} from './marcas.js';
 import {count,clear,search as searchBox,toggle,setToggle,sync} from './filtros.js';
 import {openDialog,closeDialog,enter,stagger,animate} from './motion.js';
 
@@ -47,7 +48,7 @@ function checked(status){
  // A conferência roda a cada 2 minutos; passou de 10, algo parou.
  return {text:`Olist conferida ${minutes<1?'agora':minutes<60?`há ${minutes} min`:`às ${hour(status.last_poll_at)} de ${shortDay(status.last_poll_at)}`}`,bad:minutes>10};
 }
-const mercadoText=m=>{if(!m?.last_sync_at)return '';const minutes=Math.round((Date.now()-new Date(m.last_sync_at))/60000);return m.status==='connected'?`. Mercado Livre conferido ${minutes<1?'agora':minutes<60?`há ${minutes} min`:`às ${hour(m.last_sync_at)} de ${shortDay(m.last_sync_at)}`}`:'. Mercado Livre desconectado: confira em Vendas, Conexões'};
+const mercadoText=m=>{if(!m?.last_sync_at)return '';const minutes=Math.round((Date.now()-new Date(m.last_sync_at))/60000);return m.status==='connected'?`. Mercado Livre conferido ${minutes<1?'agora':minutes<60?`há ${minutes} min`:`às ${hour(m.last_sync_at)} de ${shortDay(m.last_sync_at)}`}`:'. Mercado Livre desconectado: confira em Integrações'};
 const table=(head,rows)=>`<div class="tablewrap"><table><thead><tr>${head.map(([label,right])=>`<th scope="col"${right?' class="right"':''}>${label}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table></div>`;
 const blank=(title,text)=>`<div class="empty"><div class="emptyicon">${icon('Inbox')}</div><h3>${title}</h3><p>${text}</p></div>`;
 const metric=(label,number,hint,tone='')=>`<div class="metric ${tone}"><div class="metric-top">${label}</div><strong>${number}</strong><p>${hint}</p></div>`;
@@ -60,7 +61,7 @@ export const renderAlerts=header=>header('Avisos','Escolha o que chega no celula
 
 const toneOf=o=>({2:'bad',5:'info',6:'good',9:'bad'})[Number(o.situacao)]??(/imprimir|aprovado|aberto|aguardando|pronto/i.test(o.label||situations[o.situacao]||'')?'neutral':'warn');
 const statusTag=o=>`<span class="sales-tag ${toneOf(o)}">${o.label?e(o.label):situations[o.situacao]||`Situação ${e(o.situacao)}`}</span>`;
-const channelTag=v=>{const name=channel(v);return `<span class="chan chan-${name==='Mercado Livre'?'ml':name==='Shopee'?'shopee':name==='TikTok Shop'?'tiktok':'other'}">${e(name)}</span>`};
+const channelTag=v=>{const name=channel(v);return brandTag(codeOf(name),e(name))};
 const orderRow=o=>{const when=urgency(o);return `<tr class="ops-${when}"><td><b class="order-id">#${e(o.numero)}</b><small>${shortDay(o.criado_em)}</small></td><td>${channelTag(o.canal)}</td><td>${e(pretty(o.cliente))||'—'}</td><td>${isPending(o)?`<span class="ops-due ${when}">${dueText(o)}</span>`:'—'}</td><td>${statusTag(o)}${channel(o.canal)==='Mercado Livre'?`<small>${o.from_ml?'pelo Mercado Livre':'pela Olist'}</small>`:''}</td><td class="right">${value(o)}</td></tr>`};
 const orderHead=[['Pedido'],['Canal'],['Cliente'],['Prazo'],['Situação'],['Valor',1]];
 const orderCard=(title,rows,id='')=>rows.length?`<section class="card" ${id?`id="${id}" tabindex="-1"`:''}><div class="cardhead"><h2>${title} <span class="ops-count">${rows.length}</span></h2></div>${table(orderHead,rows.map(orderRow))}</section>`:'';
@@ -97,7 +98,7 @@ function feed(x){
  const title=x.kind==='sale'?`Venda ${d.numero?`do pedido ${e(d.numero)}`:'nova'}`:x.kind==='cancel'?`Pedido ${e(d.numero||'')} cancelado`:e(x.title);
  const text=x.kind==='sale'?[channel(d.canal),name(x.body)].filter(Boolean).join(', '):x.kind==='cancel'?[d.canal&&channel(d.canal),pretty(d.cliente)].filter(Boolean).join(', '):x.body;
  const amount=['sale','cancel'].includes(x.kind)?`<b class="${x.kind==='cancel'?'sales-negative':''}">${Number(d.valor)?brl(Math.abs(d.valor)):'Sem valor'}</b>`:'';
- return `<li class="feed-${e(x.kind)}"><div><strong>${title}</strong>${text?`<p>${e(text)}</p>`:''}</div><div class="ops-side">${amount}<time datetime="${e(x.created_at)}">${dayOf(x.created_at)===dayOf(Date.now())?hour(x.created_at):shortDay(x.created_at)}</time></div></li>`;
+ return `<li class="feed-${e(x.kind)}">${['sale','cancel'].includes(x.kind)?mark(codeOf(channel(d.canal)),'is-mid'):''}<div><strong>${title}</strong>${text?`<p>${e(text)}</p>`:''}</div><div class="ops-side">${amount}<time datetime="${e(x.created_at)}">${dayOf(x.created_at)===dayOf(Date.now())?hour(x.created_at):shortDay(x.created_at)}</time></div></li>`;
 }
 export const minimum=(item,settings)=>settings.use_product_minimum&&Number(item.minimo)>0?Number(item.minimo):Number(settings.low_stock_threshold||0);
 function stockView({stock,events,settings}){
@@ -284,6 +285,6 @@ export async function openNews(go){
   const [orders,stock]=await Promise.all([request('ops/orders'),request('ops/stock').catch(()=>({events:[]}))]);if(!box.isConnected)return;
   const list=[...orders.events,...stock.events].filter((x,i,l)=>l.findIndex(y=>y.created_at===x.created_at&&y.title===x.title)===i).sort((a,b)=>b.created_at.localeCompare(a.created_at)).slice(0,8);
   if(list.length){seen(list[0].created_at);markNews(list)}
-  box.innerHTML=`${head}${list.length?`<div class="news-list">${list.map(x=>{const d=x.data||{},sale=['sale','cancel'].includes(x.kind);return `<button type="button" data-news="${sale?'orders':'stock'}"><span><b>${sale?`${x.kind==='sale'?'Nova venda':'Cancelamento'}${d.canal?` ${({'Mercado Livre':'no Mercado Livre',Shopee:'na Shopee','TikTok Shop':'no TikTok Shop'})[channel(d.canal)]||''}`:''}`:e(x.title)}</b><small>${sale?`${d.numero?`Pedido #${e(d.numero)}`:''}${Number(d.valor)?` · ${brl(Math.abs(d.valor))}`:''}`:e(x.body||'')} · ${dayOf(x.created_at)===dayOf(Date.now())?hour(x.created_at):shortDay(x.created_at)}</small></span>${icon('ArrowRight')}</button>`}).join('')}</div>`:'<p class="subtitle">Nada novo por enquanto.</p>'}<button type="button" class="btn news-setup" data-news="alerts">${icon('Settings')}<span>Escolher o que avisar no celular</span></button>`;stagger(box.querySelectorAll('.news-list>button'));
+  box.innerHTML=`${head}${list.length?`<div class="news-list">${list.map(x=>{const d=x.data||{},sale=['sale','cancel'].includes(x.kind);return `<button type="button" data-news="${sale?'orders':'stock'}">${sale?mark(codeOf(channel(d.canal)),'is-mid'):`<i class="mark mark-stock is-mid" aria-hidden="true">${icon('Archive')}</i>`}<span><b>${sale?`${x.kind==='sale'?'Nova venda':'Cancelamento'}${d.canal?` ${({'Mercado Livre':'no Mercado Livre',Shopee:'na Shopee','TikTok Shop':'no TikTok Shop'})[channel(d.canal)]||''}`:''}`:e(x.title)}</b><small>${sale?`${d.numero?`Pedido #${e(d.numero)}`:''}${Number(d.valor)?` · ${brl(Math.abs(d.valor))}`:''}`:e(x.body||'')} · ${dayOf(x.created_at)===dayOf(Date.now())?hour(x.created_at):shortDay(x.created_at)}</small></span>${icon('ArrowRight')}</button>`}).join('')}</div>`:'<p class="subtitle">Nada novo por enquanto.</p>'}<button type="button" class="btn news-setup" data-news="alerts">${icon('Settings')}<span>Escolher o que avisar no celular</span></button>`;stagger(box.querySelectorAll('.news-list>button'));
  }catch(error){if(box.isConnected)box.innerHTML=`${head}<p class="sales-error">${e(error.message)}</p>`}
 }

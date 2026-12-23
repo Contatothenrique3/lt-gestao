@@ -1,5 +1,5 @@
 {
-  "version": "a40929dd974ad963",
+  "version": "6ab4f4287e992a92",
   "assets": [
     "/",
     "/api.js",
@@ -12,6 +12,7 @@
     "/auth.js",
     "/central.js",
     "/concorrentes.js",
+    "/cores.css",
     "/ean.css",
     "/ean.js",
     "/equipe.js",
@@ -25,6 +26,10 @@
     "/leitor.js",
     "/lt.css",
     "/manifest.webmanifest",
+    "/marcas/mercado-livre.png",
+    "/marcas/shopee.png",
+    "/marcas/tiktok-shop.png",
+    "/marcas.js",
     "/motion.js",
     "/nav.js",
     "/nuvem.js",

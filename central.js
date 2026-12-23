@@ -1,4 +1,5 @@
 // Central de promoções: o que cada plataforma está oferecendo para a conta. Funciona sem custo nem taxa cadastrados.
+import {mark} from './marcas.js';
 import {esc as e,money as brl,pct} from './api.js';
 
 const names={ML:'Mercado Livre',SHOPEE:'Shopee',TIKTOK:'TikTok Shop'},of={ML:'do Mercado Livre',SHOPEE:'da Shopee',TIKTOK:'do TikTok Shop'};
@@ -50,7 +51,7 @@ function campaign(c){
 export function centralView({rows,campaigns},state,{metric,blank,goTo}){
  const offers=rows.filter(isOffer),channel=state.channel||='ML',mine=campaigns.filter(c=>c.channel===channel&&!(c.register_until&&Date.parse(c.register_until)<Date.now()));
  const total={ML:new Set(offers.filter(r=>r.status==='candidate').map(r=>r.promotion_id)).size,SHOPEE:campaigns.filter(c=>c.channel==='SHOPEE'&&c.eligible!==false).length,TIKTOK:campaigns.filter(c=>c.channel==='TIKTOK'&&c.eligible!==false).length};
- const tabs=`<div class="tabs promo-channels" role="group" aria-label="Plataforma">${Object.keys(names).map(id=>`<button type="button" data-central-channel="${id}" aria-pressed="${id===channel}" class="${id===channel?'selected':''}">${names[id]} <small>(${total[id]})</small></button>`).join('')}</div>`;
+ const tabs=`<div class="tabs promo-channels" role="group" aria-label="Plataforma">${Object.keys(names).map(id=>`<button type="button" data-central-channel="${id}" aria-pressed="${id===channel}" class="${id===channel?'selected':''} tab-${id}">${mark(id)}${names[id]} <small>(${total[id]})</small></button>`).join('')}</div>`;
  const filter=n=>`<div class="central-bar"><p class="data-note">Quem entra na promoção é você, na Central ${of[channel]}.${channel==='ML'?' <a href="https://www.mercadolivre.com.br/anuncios/lista/promos" target="_blank" rel="noopener noreferrer">Abrir a Central</a>':''}</p>${n?`<button type="button" class="btn small" data-central-high aria-pressed="${Boolean(state.high)}">${state.high?'Ver todas':`Só impacto alto (${whole(n)})`}</button>`:''}</div>`;
  if(channel==='ML'){
   const open=offers.filter(r=>r.status==='candidate'),high=open.filter(r=>score(r)==='Alto'),list=groups(offers),next=earliest(open,'deadline_at');

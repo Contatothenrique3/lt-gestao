@@ -100,7 +100,7 @@ export function mountHome(root,state){
    size();stagger(body.querySelectorAll('.tile'));
    for(const box of body.querySelectorAll('[data-count-up]')){const [value,format]=values[box.dataset.countUp];countUp(box,value,format)}
    mountEvolution(body.querySelector('#evolution'),compareSeries(report.orders,before.orders,from,to));
-   if(revenue)mountDonut(body.querySelector('#channels'),s.channels.map(c=>({label:channelNames[c.channel],value:Number(c.revenue)})).filter(c=>c.value>0).sort((x,y)=>y.value-x.value),'Receita total');
+   if(revenue)mountDonut(body.querySelector('#channels'),s.channels.map(c=>({label:channelNames[c.channel],code:c.channel,value:Number(c.revenue)})).filter(c=>c.value>0).sort((x,y)=>y.value-x.value),'Receita total');
    mountGoal(body.querySelector('#home-goal'));
   }catch(error){if(alive()){animate(body,[{opacity:0},{opacity:1}],{duration:200});body.innerHTML=`<div class="errorbox sales-retry" role="alert"><p>As vendas não puderam ser carregadas. ${e(error.message)}</p><button type="button" class="btn small" id="home-retry">Tentar de novo</button></div>`;body.querySelector('#home-retry').addEventListener('click',()=>load(true))}}
  }

@@ -29,20 +29,16 @@
 .evo-tip b{font-size:13px}.evo-tip span{color:var(--muted)}.evo-tip .is-now{color:var(--brand-ink);font-weight:650}
 .donut{position:relative;width:148px;margin:16px auto 14px}.donut svg{display:block;overflow:visible}
 .donut-part{fill:none;stroke-width:16;transition:stroke-width .22s var(--ease),opacity .22s}.donut-part.is-on{stroke-width:20}.donut-part.is-off{opacity:.35}
-.donut-part.tone-1{stroke:var(--c1)}.donut-part.tone-2{stroke:var(--c2)}.donut-part.tone-3{stroke:var(--c3)}
 .donut-center{position:absolute;inset:0;display:grid;align-content:center;justify-items:center;pointer-events:none;font-size:12px;color:var(--muted)}.donut-center b{color:var(--ink);font-size:14px;letter-spacing:-.02em}
 .donut-key{list-style:none;margin:0 -8px;padding:0}.donut-key button{display:flex;align-items:center;gap:10px;width:100%;min-height:34px;padding:4px 8px;border:0;border-radius:8px;background:none;text-align:left;font-size:14.5px;transition:background-color .18s}.donut-key button.is-on{background:var(--ground)}
-.donut-key i{width:10px;height:10px;border-radius:50%}.donut-key span{flex:1;color:var(--muted)}
-.donut-key .tone-1{background:var(--c1)}.donut-key .tone-2{background:var(--c2)}.donut-key .tone-3{background:var(--c3)}
+.donut-key span{flex:1;color:var(--muted)}
 .stock-card .cardhead{align-items:center;flex-wrap:nowrap}.stock-list{flex:1;list-style:none;margin:0;padding:0}
 .stock-list li{display:flex;align-items:center;justify-content:space-between;gap:14px;margin:0 20px;padding:10px 0;border-bottom:1px solid var(--line)}.stock-list li>div{min-width:0}
 .stock-list b{display:block;overflow:hidden;font-size:14.5px;font-weight:600;text-overflow:ellipsis;white-space:nowrap}.stock-list small{color:var(--muted);font-size:13.5px}
 .card-foot{align-self:flex-start;margin:10px 12px 12px}
 .order-id{color:var(--brand-ink);font-weight:700}
 .chan{display:inline-block;padding:3px 11px;border-radius:99px;font-size:13px;font-weight:600;white-space:nowrap;background:var(--mint);color:var(--brand-ink)}
-.chan-ml{background:#fff3cc;color:#6c5207}.chan-shopee{background:#ffe9dd;color:#a33f17}.chan-tiktok{background:#e9edf0;color:#33434c}
-:root[data-theme=dark] .chan-ml{background:#3c3414;color:#f0d98a}:root[data-theme=dark] .chan-shopee{background:#472817;color:#ffb594}:root[data-theme=dark] .chan-tiktok{background:#27343b;color:#c6d5dd}
-.skeleton i{display:block;height:15px;margin:10px 0;border-radius:6px;background:linear-gradient(90deg,var(--ground) 25%,var(--line) 50%,var(--ground) 75%) 0 0/300% 100%;animation:shimmer 1.4s linear infinite}.skeleton i:nth-child(1){width:45%}.skeleton i:nth-child(2){height:27px;width:70%}.skeleton.is-tall{min-height:290px;padding:19px}
+:root[data-theme=dark] .skeleton i{display:block;height:15px;margin:10px 0;border-radius:6px;background:linear-gradient(90deg,var(--ground) 25%,var(--line) 50%,var(--ground) 75%) 0 0/300% 100%;animation:shimmer 1.4s linear infinite}.skeleton i:nth-child(1){width:45%}.skeleton i:nth-child(2){height:27px;width:70%}.skeleton.is-tall{min-height:290px;padding:19px}
 @keyframes shimmer{from{background-position:100% 0}to{background-position:-50% 0}}
 .home-hero{padding:22px}.home-hero h2{font-size:22px;font-weight:700;letter-spacing:-.025em}.home-hero .subtitle{margin-top:4px}
 /* De cada R$ 100: a largura de cada pedaço é o valor real. */
