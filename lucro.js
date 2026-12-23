@@ -20,12 +20,16 @@ export function sortOut(orders){
   return o;
  });
 }
-/** Desconto a mais que o extrato do TikTok mostra além da tabela de taxas (anúncio e afiliado), sobre a venda. */
-export function extraRate(orders,received){
- const table=o=>o.fees_estimated??o.fees;
- const paid=orders.filter(o=>o.channel==='TIKTOK'&&o.status==='paid'&&n(o.revenue)>0&&table(o)!==null&&received.get(key(o))>0);
- if(paid.length<5)return null;
- return Math.max(0,sum(paid,o=>n(o.revenue)-n(table(o))-n(o.shipping)-received.get(key(o)))/sum(paid,o=>n(o.revenue)));
+/** Desconto a mais que o TikTok cobra além da tabela de taxas (anúncio e afiliado), sobre a venda.
+ *  Vale a média mais recente com 5 pedidos ou mais: a verba dos anúncios muda, e a média antiga engana. */
+export function extraRate(orders,received,expected=new Map(),now=Date.now()){
+ const table=o=>o.fees_estimated??o.fees,due=o=>received.get(key(o))??expected.get(key(o));
+ const known=orders.filter(o=>o.channel==='TIKTOK'&&o.status==='paid'&&n(o.revenue)>0&&table(o)!==null&&due(o)>0);
+ for(const days of [7,30,90]){
+  const rows=known.filter(o=>Date.parse(o.ordered_at)>=now-days*864e5);if(rows.length<5)continue;
+  return Math.max(0,sum(rows,o=>n(o.revenue)-n(table(o))-n(o.shipping)-due(o))/sum(rows,o=>n(o.revenue)));
+ }
+ return null;
 }
 /** Gasto com anúncios no período. O bônus da plataforma paga os primeiros gastos, em ordem de data; só o resto sai do bolso. */
 export function adSpend(rows,credits,from,to){

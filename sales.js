@@ -84,7 +84,7 @@ function basisText(b,s,orders){
  if(!b)return '';const parts=[],many=(n,one,more)=>`${whole(n)} ${n===1?one:more}`;
  if(b.paid)parts.push(`${many(b.paid,'pedido usa','pedidos usam')} o valor pago no extrato.`);
  if(b.expected)parts.push(`${many(b.expected,'pedido usa','pedidos usam')} o valor que o TikTok prevê pagar.`);
- if(orders.some(o=>o.ads_origin==='media'))parts.push(`Nos outros pedidos do TikTok ainda não pagos, entram ${pct(Math.round(b.extra*1000)/1000)} de anúncio e afiliado, a média do seu extrato.`);
+ if(orders.some(o=>o.ads_origin==='media'))parts.push(`Nos outros pedidos do TikTok ainda não pagos, entram ${pct(Math.round(b.extra*1000)/1000)} de anúncio e afiliado, a média dos pedidos recentes.`);
  if(orders.some(o=>o.channel==='TIKTOK'&&['extrato','prevista'].includes(o.fees_origin)))parts.push('No TikTok, os anúncios já estão dentro das taxas.');
  for(const [c,v] of Object.entries(b.spending||{}))if(v.total>0){const bonus=v.total-v.own;parts.push(`Anúncios ${c==='ML'?'do Mercado Livre':'da Shopee'}: ${brl(v.total)}${bonus>0.005?v.own>0.005?`, com ${brl(bonus)} pagos por bônus`:', pagos com bônus da plataforma, sem custo para você':''}.`)}
  if(s.samples)parts.push(`${many(s.samples,'amostra enviada','amostras enviadas')} a criadores ${s.samples===1?'custou':'custaram'} ${brl(s.samples_cost)} e ${s.samples===1?'entra':'entram'} no lucro.`);
@@ -119,7 +119,7 @@ function orderSheet(orders){
 }
 function account(o){
  const line=(label,value,note='')=>`<div><dt>${label}${note?`<small>${note}</small>`:''}</dt><dd>${value===null?'Falta informar':signed(value)}</dd></div>`,minus=v=>v===null?null:Number(v)?-Number(v):0;
- return `<dl class="sales-account">${line('Venda',o.goods)}${Number(o.refunded)?line('Devolvido',minus(o.refunded)):''}${line('Taxas da plataforma',minus(o.fees),o.fees_origin==='extrato'?'do extrato, com anúncio e afiliado':o.fees_origin==='prevista'?'previsão do TikTok, com anúncio e afiliado':o.fees_origin==='confirmada'?'valor cobrado':o.fees_origin==='estimada'?'estimado pela tabela':'')}${line('Envio',minus(o.shipping))}${line('Custo dos produtos',minus(o.cost))}${line('Imposto',minus(o.tax_amount),o.tax===null?'':pct(o.tax))}${Number(o.ads_amount)?line(o.ads_origin==='media'?'Anúncios e afiliado':'Anúncios',minus(o.ads_amount),{media:'média do seu extrato',gasto:'gasto do período dividido pelas vendas'}[o.ads_origin]||'percentual médio'):''}${line('Lucro',o.profit)}</dl>${fixes[o.situation]||notes[o.situation]?`<p class="data-note">${fixes[o.situation]||notes[o.situation]}</p>`:''}`;
+ return `<dl class="sales-account">${line('Venda',o.goods)}${Number(o.refunded)?line('Devolvido',minus(o.refunded)):''}${line('Taxas da plataforma',minus(o.fees),o.fees_origin==='extrato'?'do extrato, com anúncio e afiliado':o.fees_origin==='prevista'?'previsão do TikTok, com anúncio e afiliado':o.fees_origin==='confirmada'?'valor cobrado':o.fees_origin==='estimada'?'estimado pela tabela':'')}${line('Envio',minus(o.shipping))}${line('Custo dos produtos',minus(o.cost))}${line('Imposto',minus(o.tax_amount),o.tax===null?'':pct(o.tax))}${Number(o.ads_amount)?line(o.ads_origin==='media'?'Anúncios e afiliado':'Anúncios',minus(o.ads_amount),{media:'média dos pedidos recentes',gasto:'gasto do período dividido pelas vendas'}[o.ads_origin]||'percentual médio'):''}${line('Lucro',o.profit)}</dl>${fixes[o.situation]||notes[o.situation]?`<p class="data-note">${fixes[o.situation]||notes[o.situation]}</p>`:''}`;
 }
 
 function auditView({summary:s,rows}){

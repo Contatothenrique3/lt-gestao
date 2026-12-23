@@ -104,9 +104,10 @@ export function createCloud({url,key,domain='notifica.local',fetch=globalThis.fe
  /** O que falta para o lucro real: repasses, média do TikTok e gasto com anúncios das outras plataformas. */
  const realBase=async(a,b)=>{
   const since=shift(today(),-90),credits=await all('icomm_ad_credits',mine({select:'channel,amount,starts_on',order:'starts_on,channel'})).catch(()=>[]),first=credits.reduce((d,c)=>c.starts_on<d?c.starts_on:d,a);
-  const [guesses,lines,recent,ads]=await Promise.all([all('icomm_orders',mine({select:'channel,external_id,payout_expected',payout_expected:'not.is.null',ordered_at:[from(a),until(b)],order:'channel,external_id'})).catch(()=>[]),all('icomm_payout_lines',mine({select:'channel,external_order_id,kind,amount',channel:'neq.ML',external_order_id:'not.is.null',released_at:from(a<since?a:since),order:'line_id'})),orderProfit(since,today(),{select:'channel,external_id,status,revenue,fees,fees_estimated,shipping',channel:'eq.TIKTOK'}),all('icomm_ad_daily',mine({select:'channel,day,spend',channel:'neq.TIKTOK',day:['gte.'+first,'lte.'+b],order:'channel,campaign_id,day'}))]);
+  const [guesses,lines,recent,ads]=await Promise.all([all('icomm_orders',mine({select:'channel,external_id,payout_expected',payout_expected:'not.is.null',ordered_at:from(a<since?a:since),order:'channel,external_id'})).catch(()=>[]),all('icomm_payout_lines',mine({select:'channel,external_order_id,kind,amount',channel:'neq.ML',external_order_id:'not.is.null',released_at:from(a<since?a:since),order:'line_id'})),orderProfit(since,today(),{select:'channel,external_id,ordered_at,status,revenue,fees,fees_estimated,shipping',channel:'eq.TIKTOK'}),all('icomm_ad_daily',mine({select:'channel,day,spend',channel:'neq.TIKTOK',day:['gte.'+first,'lte.'+b],order:'channel,campaign_id,day'}))]);
   const received=receivedBy(lines),spending=adSpend(ads,credits,a,b),spend=Object.fromEntries(Object.entries(spending).map(([c,s])=>[c,s.own]));
-  return {received,expected:new Map(guesses.map(g=>[g.channel+'|'+g.external_id,Number(g.payout_expected)])),extra:extraRate(recent,received),spend,spending};
+  const expected=new Map(guesses.map(g=>[g.channel+'|'+g.external_id,Number(g.payout_expected)]));
+  return {received,expected,extra:extraRate(recent,received,expected,Date.parse(today()+'T23:59:59-03:00')),spend,spending};
  };
  const setup=async()=>{const [costs,fees,params]=await Promise.all([all('icomm_product_costs',mine({select:'*',order:'sku'})),all('icomm_channel_fees',mine({select:'*',order:'channel,valid_from.desc,min_price'})),get('icomm_sales_params',mine({select:'*',order:'valid_from.desc',limit:12}))]);return {costs,fees,params}};
  const sales={
@@ -135,8 +136,9 @@ export function createCloud({url,key,domain='notifica.local',fetch=globalThis.fe
   setup,
   async pricing(){
    const since=shift(today(),-60),[s,rows,sold]=await Promise.all([setup(),orderProfit(since,today(),{select:'status,goods,fees_confirmed,shipping,ordered_at,external_id',channel:'eq.ML'}),all('icomm_order_items',mine({select:'channel,external_id,position,sku,title,quantity,unit_price,icomm_orders!inner(ordered_at,status)',channel:'in.(ML,SHOPEE,TIKTOK)','icomm_orders.status':'eq.paid','icomm_orders.ordered_at':from(since),order:'external_id,position'}))]),current=s.params.find(x=>x.valid_from<=today())||{};
+   const {extra}=await realBase(today(),today()).catch(()=>({extra:null}));
    const paid=rows.filter(r=>r.status==='paid'&&Number(r.goods)>0),fees=paid.filter(r=>r.fees_confirmed!==null),ships=paid.filter(r=>r.shipping!==null);
-   return {costs:s.costs,fees:s.fees,recent:lastPrices(sold),campaigns:await all('icomm_campaigns',mine({select:'*',or:`(register_until.is.null,register_until.gt.${new Date().toISOString()})`,order:'register_until.asc.nullslast'})).catch(()=>[]),ml:{fee:fees.length?sum(fees,'fees_confirmed')/sum(fees,'goods'):null,shipping:ships.length?sum(ships,'shipping')/ships.length:null},tax:current.tax??null,ads:current.ads??null,min_margin:current.min_margin??null};
+   return {costs:s.costs,fees:s.fees,recent:lastPrices(sold),campaigns:await all('icomm_campaigns',mine({select:'*',or:`(register_until.is.null,register_until.gt.${new Date().toISOString()})`,order:'register_until.asc.nullslast'})).catch(()=>[]),ml:{fee:fees.length?sum(fees,'fees_confirmed')/sum(fees,'goods'):null,shipping:ships.length?sum(ships,'shipping')/ships.length:null},tax:current.tax??null,ads:current.ads??null,tiktok:extra,min_margin:current.min_margin??null};
   },
   connections:async()=>({connections:await get('icomm_channel_connections',mine({select:'*',order:'channel'}))}),
   async goal(){

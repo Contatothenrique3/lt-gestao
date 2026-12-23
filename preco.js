@@ -33,7 +33,7 @@ export function friendly(price,target,list,costs){
  return price;
 }
 
-const state={product:'',cost:'',margin:'',ads:'',mlFee:'',mlShipping:'',prices:{}};
+const state={product:'',cost:'',margin:'',ads:'',tiktok:'',mlFee:'',mlShipping:'',prices:{}};
 export function choosePrice(sku){Object.assign(state,{product:sku,cost:'',prices:{}})}
 export const renderPrice=header=>header('Calcular preço','Escolha o produto e quanto quer que sobre. O sistema mostra por quanto vender em cada plataforma.')+'<div id="price-view"><section class="card cardpad" role="status">Buscando custos e taxas…</section></div>';
 
@@ -43,8 +43,8 @@ export function mountPrice(root,openSetup){
  const show=v=>v===null||v===undefined?'':String(Number(Number(v).toFixed(4))).replace('.',',');
  const input=(name,label,hint,prefix='')=>`<div><label for="price-${name}">${label}</label><input id="price-${name}" name="${name}" inputmode="decimal" value="${e(state[name])}" ${prefix}>${hint?`<p class="hint">${hint}</p>`:''}</div>`;
  const lists=()=>{const fee=n(state.mlFee);return {ML:fee!==null&&fee>=0&&fee<100?[{min:0,commission:fee/100,fixed:0,share:1,program:0,cap:Infinity}]:[],SHOPEE:tiers(data.fees,'SHOPEE'),TIKTOK:tiers(data.fees,'TIKTOK')}};
- const costs=channel=>({cost:n(state.cost),shipping:channel==='ML'?n(state.mlShipping)||0:0,tax:Number(data.tax??0),ads:(n(state.ads)||0)/100});
- const strip=a=>{const base=Math.max(a.price,a.price-a.profit),parts=[['cost','Produto',a.cost],['fees','Taxas',a.fees],['shipping','Envio',a.shipping],['tax','Imposto',a.tax],['ads','Anúncios',a.ads],['profit','Sobra',a.profit]].filter(p=>p[2]>0.004);
+ const costs=channel=>({cost:n(state.cost),shipping:channel==='ML'?n(state.mlShipping)||0:0,tax:Number(data.tax??0),ads:(n(channel==='TIKTOK'?state.tiktok:state.ads)||0)/100});
+ const strip=(a,channel)=>{const base=Math.max(a.price,a.price-a.profit),parts=[['cost','Produto',a.cost],['fees','Taxas',a.fees],['shipping','Envio',a.shipping],['tax','Imposto',a.tax],['ads',channel==='TIKTOK'?'Anúncio e afiliado':'Anúncios',a.ads],['profit','Sobra',a.profit]].filter(p=>p[2]>0.004);
   return `<div class="cloth price-cloth" aria-hidden="true">${parts.map(([k,,v])=>`<i class="cut cut-${k}" data-grow="${(v/base).toFixed(5)}"></i>`).join('')}</div><dl class="price-parts">${parts.map(([k,label,v])=>`<div><dt><i class="cut-${k}"></i>${label}</dt><dd>${brl(v)}</dd></div>`).join('')}${a.profit<0?`<div><dt>Falta</dt><dd class="sales-negative">${brl(-a.profit)}</dd></div>`:''}</dl>`};
  function card(channel,list){
   const c=costs(channel),target=(n(state.margin)||0)/100,head=`<h2>${names[channel]}</h2>`;
@@ -53,9 +53,9 @@ export function mountPrice(root,openSetup){
   if(!a)return `<section class="card cardpad price-card">${head}<p class="subtitle">Com estes custos, nenhum preço deixa ${pct(target)} de margem. Diminua a margem ou o custo.</p></section>`;
   const tone=a.profit<0?'bad':a.margin<target-1e-9?'':'good',word=a.profit<0?'Dá prejuízo':a.margin<target-1e-9?'Abaixo do que você quer':'Dentro do que você quer';
   return `<section class="card cardpad price-card" data-channel="${channel}">${head}<label for="price-of-${channel}">${typed>0?'Seu preço':'Venda por'}</label><input id="price-of-${channel}" class="price-big" data-price-channel="${channel}" inputmode="decimal" value="${e(typed>0?state.prices[channel]:a.price.toFixed(2).replace('.',','))}">
-  <p class="price-result"><span class="sales-tag ${tone}">${word}</span> ${a.profit<0?'Faltam':'Sobram'} <b>${brl(Math.abs(a.profit))}</b> por peça, ${pct(a.margin)} da venda.</p>${strip(a)}${typed>0?`<button type="button" class="btn small" data-price-back="${channel}">Voltar para ${suggested?brl(suggested):'a sugestão'}</button>`:exact&&exact<a.price?`<p class="data-note">O mínimo para essa margem é ${brl(exact)}.</p>`:''}</section>`;
+  <p class="price-result"><span class="sales-tag ${tone}">${word}</span> ${a.profit<0?'Faltam':'Sobram'} <b>${brl(Math.abs(a.profit))}</b> por peça, ${pct(a.margin)} da venda.</p>${strip(a,channel)}${typed>0?`<button type="button" class="btn small" data-price-back="${channel}">Voltar para ${suggested?brl(suggested):'a sugestão'}</button>`:exact&&exact<a.price?`<p class="data-note">O mínimo para essa margem é ${brl(exact)}.</p>`:''}</section>`;
  }
- const problem=()=>{for(const [k,label,min,max] of [['cost','Custo',0.01,1e6],['margin','Quanto quer que sobre',-100,90],['ads','Anúncios',0,90],['mlFee','Tarifa do Mercado Livre',0,90],['mlShipping','Envio do Mercado Livre',0,1e5]]){const v=n(state[k]);if(v===null)continue;if(Number.isNaN(v)||v<min||v>max)return `${label}: confira o valor digitado.`}return ''};
+ const problem=()=>{for(const [k,label,min,max] of [['cost','Custo',0.01,1e6],['margin','Quanto quer que sobre',-100,90],['ads','Anúncios',0,90],['tiktok','Anúncio e afiliado do TikTok',0,90],['mlFee','Tarifa do Mercado Livre',0,90],['mlShipping','Envio do Mercado Livre',0,1e5]]){const v=n(state[k]);if(v===null)continue;if(Number.isNaN(v)||v<min||v>max)return `${label}: confira o valor digitado.`}return ''};
  function results(focus=''){
   const box=root.querySelector('#price-results'),bad=problem(),cost=n(state.cost),at=focus&&document.activeElement?.selectionStart;
   box.innerHTML=bad?`<p class="sales-error" role="alert">${bad}</p>`:!cost?'<section class="card"><div class="empty"><h3>Informe o custo da peça</h3><p>Escolha um produto com custo cadastrado ou digite o valor.</p></div></section>':`<div class="price-grid">${order.map(c=>card(c,lists()[c])).join('')}</div>`;
@@ -66,7 +66,7 @@ export function mountPrice(root,openSetup){
   const noTax=data.tax===null||data.tax===undefined;
   root.innerHTML=`${noTax?'<div class="notice amber"><div><strong>O imposto ainda não foi informado</strong><p>A conta abaixo não desconta imposto, então a sobra real será menor.</p></div><button type="button" class="btn" data-price-setup>Informar imposto</button></div>':''}
   <form id="price-form" class="card cardpad" novalidate><div class="formgrid price-fields"><div class="full"><label for="price-product">Produto</label><input id="price-product" name="product" list="price-products" autocomplete="off" placeholder="Digite o nome ou o SKU" value="${e(state.product)}"><datalist id="price-products">${data.costs.map(c=>`<option value="${e(c.sku)}">${e(c.description)}</option>`).join('')}</datalist><p class="hint" id="price-found">Opcional. Sem produto, digite o custo no próximo campo.</p></div>
-  ${input('cost','Custo da peça (R$)','Com a embalagem.')}${input('margin','Quanto quer que sobre (%)','Da venda, já com tudo pago.')}${input('ads','Anúncios (%)','Da venda. Deixe 0 se não anuncia.')}${input('mlFee','Tarifa do Mercado Livre (%)',data.ml?.fee?`Média dos seus pedidos: ${pct(data.ml.fee)}.`:'Aparece no seu anúncio. Muda por categoria.')}${input('mlShipping','Envio do Mercado Livre (R$)',data.ml?.shipping?`Média dos seus pedidos: ${brl(data.ml.shipping)}.`:'A parte que você paga por pedido.')}</div>${noTax?'':`<p class="data-note">Imposto de ${pct(data.tax)} já incluído.</p>`}</form><div id="price-results" aria-live="polite"></div>`;
+  ${input('cost','Custo da peça (R$)','Com a embalagem.')}${input('margin','Quanto quer que sobre (%)','Da venda, já com tudo pago.')}${input('ads','Anúncios (%)','Da venda, no Mercado Livre e na Shopee. Deixe 0 se não anuncia.')}${input('tiktok','Anúncio e afiliado do TikTok (%)',data.tiktok===null||data.tiktok===undefined?'Da venda. Deixe 0 se não anuncia.':`Média dos pedidos recentes: ${pct(Math.round(data.tiktok*1000)/1000)}, além da tabela de taxas.`)}${input('mlFee','Tarifa do Mercado Livre (%)',data.ml?.fee?`Média dos seus pedidos: ${pct(data.ml.fee)}.`:'Aparece no seu anúncio. Muda por categoria.')}${input('mlShipping','Envio do Mercado Livre (R$)',data.ml?.shipping?`Média dos seus pedidos: ${brl(data.ml.shipping)}.`:'A parte que você paga por pedido.')}</div>${noTax?'':`<p class="data-note">Imposto de ${pct(data.tax)} já incluído.</p>`}</form><div id="price-results" aria-live="polite"></div>`;
   results();
  }
  const choose=text=>{
@@ -85,6 +85,7 @@ export function mountPrice(root,openSetup){
   if(!root.isConnected)return;data=result;
   if(state.margin==='')state.margin=show(data.min_margin===null||data.min_margin===undefined?20:data.min_margin*100);
   if(state.ads==='')state.ads=show((data.ads||0)*100);
+  if(state.tiktok==='')state.tiktok=show(((data.tiktok??data.ads??0)*100).toFixed(1));
   if(state.mlFee===''&&data.ml?.fee)state.mlFee=show((data.ml.fee*100).toFixed(1));
   if(state.mlShipping===''&&data.ml?.shipping)state.mlShipping=show(Number(data.ml.shipping).toFixed(2));
   paint();if(state.product&&state.cost===''){choose(state.product);results()}
