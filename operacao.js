@@ -45,6 +45,7 @@ function checked(status){
  // A conferência roda a cada 2 minutos; passou de 10, algo parou.
  return {text:`Olist conferida ${minutes<1?'agora':minutes<60?`há ${minutes} min`:`às ${hour(status.last_poll_at)} de ${shortDay(status.last_poll_at)}`}`,bad:minutes>10};
 }
+const mercadoText=m=>{if(!m?.last_sync_at)return '';const minutes=Math.round((Date.now()-new Date(m.last_sync_at))/60000);return m.status==='connected'?`. Mercado Livre conferido ${minutes<1?'agora':minutes<60?`há ${minutes} min`:`às ${hour(m.last_sync_at)} de ${shortDay(m.last_sync_at)}`}`:'. Mercado Livre desconectado: confira em Vendas, Conexões'};
 const table=(head,rows)=>`<div class="tablewrap"><table><thead><tr>${head.map(([label,right])=>`<th scope="col"${right?' class="right"':''}>${label}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table></div>`;
 const blank=(title,text)=>`<div class="empty"><h3>${title}</h3><p>${text}</p></div>`;
 const metric=(label,number,hint,tone='')=>`<div class="metric ${tone}"><div class="metric-top">${label}</div><strong>${number}</strong><p>${hint}</p></div>`;
@@ -55,7 +56,7 @@ export const renderOrders=header=>header('Pedidos','O que precisa sair, em que p
 export const renderStock=header=>header('Estoque','Saldo da Olist e o que está acabando.')+shell('stock-view',[['refill','Para repor'],['all','Todos os produtos'],['moves','Movimentos']],stockTab);
 export const renderAlerts=header=>header('Avisos','Escolha o que chega no celular e quando.')+shell('alerts-view');
 
-const orderRow=o=>{const when=urgency(o);return `<tr class="ops-${when}"><td><b>Pedido ${e(o.numero)}</b><small>${channel(o.canal)}, ${shortDay(o.criado_em)}</small></td><td>${e(pretty(o.cliente))||'—'}</td><td>${isPending(o)?`<span class="ops-due ${when}">${dueText(o)}</span>`:'—'}</td><td><span class="sales-tag ${Number(o.situacao)===2?'bad':isPending(o)?'':'good'}">${situations[o.situacao]||`Situação ${e(o.situacao)}`}</span></td><td class="right">${value(o)}</td></tr>`};
+const orderRow=o=>{const when=urgency(o);return `<tr class="ops-${when}"><td><b>Pedido ${e(o.numero)}</b><small>${channel(o.canal)}, ${shortDay(o.criado_em)}</small></td><td>${e(pretty(o.cliente))||'—'}</td><td>${isPending(o)?`<span class="ops-due ${when}">${dueText(o)}</span>`:'—'}</td><td><span class="sales-tag ${Number(o.situacao)===2?'bad':isPending(o)?'':'good'}">${o.label?e(o.label):situations[o.situacao]||`Situação ${e(o.situacao)}`}</span>${channel(o.canal)==='Mercado Livre'?`<small>${o.from_ml?'pelo Mercado Livre':'pela Olist'}</small>`:''}</td><td class="right">${value(o)}</td></tr>`};
 const orderHead=[['Pedido'],['Cliente'],['Prazo'],['Situação'],['Valor',1]];
 const orderCard=(title,rows,id='')=>rows.length?`<section class="card" ${id?`id="${id}" tabindex="-1"`:''}><div class="cardhead"><h2>${title} <span class="ops-count">${rows.length}</span></h2></div>${table(orderHead,rows.map(orderRow))}</section>`:'';
 function ordersView({orders,events}){
@@ -109,7 +110,7 @@ function mount(root,toast,{path,view,tabs,onTab,wire}){
  const paint=()=>{if(data)content.innerHTML=view(data)};
  const load=async(quiet=false)=>{
   const current=++sequence;
-  try{const result=await request(path);if(current!==sequence||!root.isConnected)return;data=result;paint();const state=checked(data.status);line.textContent=state.text;line.classList.toggle('is-bad',state.bad);if(wire)wire(data);refreshBadges()}
+  try{const result=await request(path);if(current!==sequence||!root.isConnected)return;data=result;paint();const state=checked(data.status);line.textContent=state.text+mercadoText(data.mercado);line.classList.toggle('is-bad',state.bad);if(wire)wire(data);refreshBadges()}
   catch(error){if(current!==sequence||!root.isConnected)return;line.textContent='Não foi possível atualizar.';line.classList.add('is-bad');if(!quiet||!data)content.innerHTML=`<div class="errorbox sales-retry" role="alert"><p>${e(error.message)}</p><button type="button" class="btn small" data-ops-retry>Tentar de novo</button></div>`}
  };
  root.addEventListener('click',event=>{
@@ -123,7 +124,13 @@ function mount(root,toast,{path,view,tabs,onTab,wire}){
  return {load,paint,get data(){return data}};
 }
 export function mountOrders(root,toast){
- const page=mount(root,toast,{path:'ops/orders',view:ordersView,tabs:true,onTab:id=>{orderTab=id}});
+ let asking=false,asked=0;
+ // Com a tela aberta, confere a situação no Mercado Livre a cada 5 minutos.
+ const wire=async({mercado})=>{
+  if(asking||mercado?.status!=='connected'||Date.now()-Math.max(asked,Date.parse(mercado.last_sync_at)||0)<5*60000)return;
+  asking=true;asked=Date.now();try{await request('sales/situacoes',{});if(root.isConnected)await page.load(true)}catch{/* fica a última situação conhecida */}finally{asking=false}
+ };
+ const page=mount(root,toast,{path:'ops/orders',view:ordersView,tabs:true,onTab:id=>{orderTab=id},wire});
  root.addEventListener('click',event=>{const b=event.target.closest('[data-ops-channel]');if(b){channelFilter=b.dataset.opsChannel;page.paint();[...root.querySelectorAll('[data-ops-channel]')].find(x=>x.dataset.opsChannel===channelFilter)?.focus()}});
 }
 export function mountStock(root,toast){

@@ -176,18 +176,40 @@ export function createCloud({url,key,domain='notifica.local',fetch=globalThis.fe
  const noOlist='Seu usuário não tem acesso aos pedidos da Olist.';
  const olistStatus=async()=>{const rows=await get('status',{select:'olist_connected,last_poll_at,last_error,stock_tracked',id:'eq.1'});need(rows.length,noOlist);return rows[0]};
  const settings=async()=>(await get('settings',{select:SETTINGS_COLUMNS,id:'eq.1'}))[0]||{};
+ const TODAY='id,numero,situacao,canal,criado_em,data_limite,marketplace_order_id',ORDER_ML=ORDER+',marketplace_order_id',HANDED=['picked_up','dropped_off','in_hub'];
+ /** Situação de um pedido do Mercado Livre pelo que a API dele informa; null quando ainda não há resposta. */
+ function mercadoSituation(rows){
+  const live=rows.filter(r=>r.status!=='cancelled');if(!live.length)return [2,'Cancelado'];const r=live.find(x=>x.ship_status&&x.ship_status!=='none');
+  if(live.every(x=>x.status==='pending'))return [8,'Aguardando pagamento'];if(!r)return null;const sub=r.ship_substatus||'';
+  if(r.ship_status==='delivered')return [6,'Entregue'];if(r.ship_status==='not_delivered')return [9,'Não entregue'];if(r.ship_status==='cancelled')return [2,'Envio cancelado'];
+  if(r.ship_status==='shipped')return [5,sub==='out_for_delivery'?'Saiu para entrega':sub.startsWith('waiting_for_withdrawal')||sub==='ready_to_pickup'?'Esperando o cliente retirar':'A caminho'];
+  if(r.ship_status==='ready_to_ship')return HANDED.includes(sub)?[5,'Entregue ao Mercado Livre']:[7,sub==='ready_to_print'?'Etiqueta para imprimir':sub==='printed'?'Etiqueta impressa':'Pronto para envio'];
+  if(['pending','handling'].includes(r.ship_status))return [4,sub==='buffered'?'Etiqueta ainda não liberada':'Preparando envio'];return null;
+ }
+ /** Troca a situação da Olist pela do Mercado Livre nos pedidos dele. Sem resposta da API, fica a da Olist. */
+ async function withMercado(orders,columns){
+  const since=new Date(now()-60*864e5).toISOString();
+  try{
+   const [rows,linked,conn]=await Promise.all([all('icomm_orders',mine({select:'external_id,marketplace_order_id,status,ship_status,ship_substatus',channel:'eq.ML',source:'eq.api',ordered_at:'gte.'+since,order:'external_id'})),all('orders',{select:columns,canal:'ilike.*mercado*livre*',criado_em:'gte.'+since,order:'id'}),get('icomm_channel_connections',mine({select:'status,last_sync_at',channel:'eq.ML'}))]),groups=new Map(),byId=new Map(orders.map(o=>[o.id,o]));
+   for(const r of rows)for(const key of new Set([r.marketplace_order_id,r.external_id].filter(Boolean))){if(!groups.has(key))groups.set(key,[]);groups.get(key).push(r)}
+   for(const o of linked)byId.set(o.id,o);
+   const listed=new Set(orders.map(o=>o.id)),result=[];
+   for(const o of byId.values()){const found=groups.get(o.marketplace_order_id),s=found&&mercadoSituation(found),next=s?{...o,situacao:s[0],label:s[1],from_ml:true}:o;if(listed.has(o.id)||PENDING.includes(Number(next.situacao)))result.push(next)}
+   return {orders:result,mercado:conn[0]||null};
+  }catch(error){if(error instanceof TypeError||error.status===401)throw error;return {orders,mercado:null}}
+ }
  const ops={
   async orders(){
-   const since=new Date(now()-7*864e5).toISOString(),[status,recent,open,events]=await Promise.all([olistStatus(),all('orders',{select:ORDER,criado_em:'gte.'+since,order:'criado_em.desc,id'}),all('orders',{select:ORDER,situacao:`in.(${PENDING})`,order:'id'}),get('events',{select:EVENT,kind:'in.(sale,cancel,system)',order:'created_at.desc',limit:80})]),known=new Set(recent.map(r=>r.id));
-   return {orders:[...recent,...open.filter(r=>!known.has(r.id))],events,status};
+   const since=new Date(now()-7*864e5).toISOString(),[status,recent,open,events]=await Promise.all([olistStatus(),all('orders',{select:ORDER_ML,criado_em:'gte.'+since,order:'criado_em.desc,id'}),all('orders',{select:ORDER_ML,situacao:`in.(${PENDING})`,order:'id'}),get('events',{select:EVENT,kind:'in.(sale,cancel,system)',order:'created_at.desc',limit:80})]),known=new Set(recent.map(r=>r.id));
+   return {...await withMercado([...recent,...open.filter(r=>!known.has(r.id))],ORDER_ML),events,status};
   },
   async stock(){
    const [status,rows,events,pace,set]=await Promise.all([olistStatus(),all('stock',{select:'product_id,sku,nome,disponivel,minimo,level',order:'disponivel,product_id'}),get('events',{select:EVENT,kind:'in.(low,out,restock)',order:'created_at.desc',limit:40}),rpc('icomm_stock_pace',{w:workspace()}),settings()]),sold=new Map(pace.map(r=>[r.sku,r.sold]));
    return {stock:rows.map(r=>({...r,sold:sold.get(String(r.sku||'').trim().toLowerCase())??null})),events,settings:set,status};
   },
   async today(){
-   const [status,orders,stock]=await Promise.all([olistStatus(),all('orders',{select:'id,numero,situacao,canal,criado_em,data_limite',situacao:`in.(${PENDING})`,order:'id'}),all('stock',{select:'product_id,level',level:'in.(low,out)',order:'product_id'})]);
-   return {orders,low:stock.filter(r=>r.level==='low').length,out:stock.filter(r=>r.level==='out').length,status};
+   const [status,orders,stock]=await Promise.all([olistStatus(),all('orders',{select:TODAY,situacao:`in.(${PENDING})`,order:'id'}),all('stock',{select:'product_id,level',level:'in.(low,out)',order:'product_id'})]);
+   const merged=await withMercado(orders,TODAY);return {orders:merged.orders.filter(o=>PENDING.includes(Number(o.situacao))),low:stock.filter(r=>r.level==='low').length,out:stock.filter(r=>r.level==='out').length,status};
   },
   async alerts(){const [set,status]=await Promise.all([settings(),olistStatus()]);return {settings:set,status}},
  };
@@ -349,7 +371,7 @@ export function createCloud({url,key,domain='notifica.local',fetch=globalThis.fe
    const s=load('lt-sessao');return {mode:'supabase',authenticated:true,email:s.email.endsWith(suffix)?s.email.slice(0,-suffix.length):s.email,user_id:s.user_id,workspace_id:chosen,workspaces};
   }
   const [area,name,...rest]=route.split('/');
-  if(area==='sales'&&!rest.length){if(write&&['connect','sync'].includes(name))return mercado(name);const f=(write?salesWrite:sales)[name];if(f)return f(write?b:p)}
+  if(area==='sales'&&!rest.length){if(write&&['connect','sync','situacoes'].includes(name))return mercado(name);const f=(write?salesWrite:sales)[name];if(f)return f(write?b:p)}
   if(area==='ops'){
    if(name==='push')return push(method,b);if(name==='team')return write?saveTeam(b):team();
    if(name==='olist'&&write)return opens((await service('notifica/api/olist/connect',{body:{}})).url,'https://accounts.tiny.com.br/','da Olist');
