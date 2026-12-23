@@ -72,6 +72,20 @@ async function checkConnection(){
   try{const response=await (window.LT_NUVEM?fetch(LT_NUVEM.url+'/auth/v1/health',{cache:'no-store',headers:{apikey:LT_NUVEM.key}}):fetch('/api/health',{cache:'no-store'}));if(response.ok&&offline){notify('Servidor disponível. Toque em atualizar para carregar os dados atuais.')}}catch{}
 }
 
+// Tela cheia no celular: esconde a faixa de gestos, que em alguns aparelhos o Android pinta de branco.
+// O navegador só aceita entrar em tela cheia depois de um toque; por isso ela volta no primeiro toque de cada abertura.
+const wideKey='lt-tela-cheia';let leftByUser=false;
+const wants=()=>{try{return localStorage.getItem(wideKey)==='1'}catch{return false}};
+const goWide=()=>document.documentElement.requestFullscreen({navigationUI:'hide'});
+window.ltTelaCheia={possible:()=>Boolean(document.fullscreenEnabled)&&matchMedia('(pointer:coarse)').matches,on:wants,async set(on){
+  try{localStorage.setItem(wideKey,on?'1':'0')}catch{/* vale só até fechar */}
+  leftByUser=false;
+  try{if(on)await goWide();else if(document.fullscreenElement)await document.exitFullscreen()}catch{notify('Este celular não permitiu a tela cheia.',true)}
+}};
+document.addEventListener('click',()=>{if(wants()&&!leftByUser&&!document.fullscreenElement&&window.ltTelaCheia.possible())goWide().catch(()=>{})},true);
+// Quem sair com o gesto de voltar continua fora até abrir o aplicativo de novo.
+document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement&&!document.hidden)leftByUser=true});
+
 function renderHelp(){
   const isIOS=/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
   const ready=Boolean(registration?.active&&cacheReady);
