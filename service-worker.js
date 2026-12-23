@@ -3,7 +3,8 @@ const CACHE_NAME='icomm-shell-893a8f7968e6d152';
 const BASE=new URL('./',self.location).pathname;
 const ASSETS=["","config.js","api.js","app-icons/apple-touch-icon.png","app-icons/icon-192.png","app-icons/icon-512.png","app-icons/icon-maskable-512.png","app.js","auth.css","auth.js","central.js","concorrentes.js","cores.css","ean.css","ean.js","equipe.js","favicon.svg","filtros.js","fonts/dm-sans.woff2","graficos.js","home.js","icons.js","jobs.js","leitor.js","lt.css","manifest.webmanifest","marcas/lt-gestao-escuro.png","marcas/lt-gestao.png","marcas/mercado-livre.png","marcas/shopee.png","marcas/tiktok-shop.png","marcas.js","motion.js","nav.js","nuvem.js","offline-store.js","operacao.css","operacao.js","planilhas.js","preco.js","produtos.js","promocoes.js","pwa.js","sales.js","skus.css","skus.js","tema.js","vendas.css","vendor/lucide-1.8.0.js"].map(name=>BASE+name);
 const ALLOWED=new Set(ASSETS);
-self.addEventListener('install',event=>event.waitUntil((async()=>{const cache=await caches.open(CACHE_NAME);await cache.addAll(ASSETS);})()));
+// 'reload' ignora a cópia do navegador: sem isso, a versão nova podia guardar arquivos antigos.
+self.addEventListener('install',event=>event.waitUntil((async()=>{const cache=await caches.open(CACHE_NAME);await cache.addAll(ASSETS.map(path=>new Request(path,{cache:'reload'})));})()));
 self.addEventListener('activate',event=>event.waitUntil((async()=>{for(const key of await caches.keys()){if(key.startsWith('icomm-shell-')&&key!==CACHE_NAME)await caches.delete(key)}await self.clients.claim();})()));
 self.addEventListener('message',event=>{if(event.data?.type==='ACTIVATE_UPDATE')self.skipWaiting()});
 // Avisos no celular: vendas, prazos e estoque, enviados pelo mesmo serviço do Olist Notifica.
