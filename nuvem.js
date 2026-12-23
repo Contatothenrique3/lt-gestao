@@ -118,6 +118,7 @@ export function createCloud({url,key,domain='notifica.local',fetch=globalThis.fe
    return {summary:{spend,revenue,acos:revenue?spend/revenue:null,roas:spend?revenue/spend:null,losing:rows.filter(r=>['Dá prejuízo','Gastou sem vender'].includes(r.situation)).length,includes_organic:rows.some(r=>r.includes_organic)},rows,hours};
   },
   promotions:async()=>({rows:await rpc('icomm_promotions_report',{w:workspace()})}),
+  async center(){const [rows,campaigns,entries]=await Promise.all([rpc('icomm_promotions_report',{w:workspace()}),all('icomm_campaigns',mine({select:'*',order:'register_until.asc.nullslast'})).catch(()=>[]),all('icomm_promotions',mine({select:'promotion_id,listing_id,entry_price',entry_price:'not.is.null',order:'promotion_id,listing_id'})).catch(()=>[])]),entry=new Map(entries.map(x=>[x.promotion_id+'|'+x.listing_id,Number(x.entry_price)]));return {rows:rows.map(r=>({...r,entry_price:entry.get(r.promotion_id+'|'+r.listing_id)??null})),campaigns}},
   setup,
   async pricing(){
    const since=shift(today(),-60),[s,rows,sold]=await Promise.all([setup(),orderProfit(since,today(),{select:'status,goods,fees_confirmed,shipping,ordered_at,external_id',channel:'eq.ML'}),all('icomm_order_items',mine({select:'channel,external_id,position,sku,title,quantity,unit_price,icomm_orders!inner(ordered_at,status)',channel:'in.(ML,SHOPEE,TIKTOK)','icomm_orders.status':'eq.paid','icomm_orders.ordered_at':from(since),order:'external_id,position'}))]),current=s.params.find(x=>x.valid_from<=today())||{};

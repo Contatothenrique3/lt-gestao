@@ -167,3 +167,7 @@
 .campaign .promo-compare{border-bottom:0;padding-bottom:0}
 .campaign p{max-width:78ch}
 @media(max-width:560px){.campaign-head{flex-direction:column}}
+.central-bar{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin:0 0 14px}
+.central-bar p{margin:0}
+.central-facts{margin:0;padding:14px 22px;border-top:0}
+.central-wait{color:var(--muted)}

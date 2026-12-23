@@ -18,8 +18,8 @@ export const FIELDS={
   refunded:['Valor devolvido no pedido',false,['order refund amount','valor do reembolso do pedido','valor reembolsado']],
  },
  payouts:{
-  released_at:['Data do repasse',true,['order settled time(utc)','order settled time','data de conclusao do pagamento','payout completed date','data de liquidacao do pedido','data do repasse','data de liberacao do dinheiro (date)','statement date','data']],
-  amount:['Valor recebido',true,['total settlement amount','settlement amount','quantia total lancada (r$)','quantia total lancada','total released amount (r$)','valor total do repasse','valor liquido','valor recebido','valor','amount']],
+  released_at:['Data do repasse',true,['order settled time(utc)','order settled time','data de conclusao do pagamento','payout completed date','data de liquidacao do pedido','data do repasse','data do demonstrativo','data de liberacao do dinheiro (date)','statement date','data']],
+  amount:['Valor recebido',true,['total settlement amount','settlement amount','valor total a ser liquidado','quantia total lancada (r$)','quantia total lancada','total released amount (r$)','valor total do repasse','valor liquido','valor recebido','valor','amount']],
   external_id:['Número do pedido',false,['order/adjustment id','order id','id do pedido','id do pedido/ajuste','nº do pedido','numero do pedido','pedido']],
   kind:['Tipo de lançamento',false,['type','tipo','transaction type','tipo de transacao']],
   description:['Descrição',false,['description','descricao','motivo']],
