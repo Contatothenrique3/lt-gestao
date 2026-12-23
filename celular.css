@@ -1,0 +1,52 @@
+/* Celular e tablet: a tela se ajusta à largura, à altura e aos recortes do aparelho */
+body{padding-right:env(safe-area-inset-right,0px)}
+@media(max-width:1000px){body{padding-left:env(safe-area-inset-left,0px)}.sidebar{padding-left:env(safe-area-inset-left,0px)}}
+@media(min-width:701px) and (max-width:1180px){.metrics:not(.ops-three){gap:12px}.metric{padding:14px}.metric strong{font-size:clamp(19px,2.5vw,27px)}.tile-icon{width:32px;height:32px}}
+
+@media(max-width:760px){
+ main{padding-top:16px}
+ .kicker,.pagehead .subtitle{display:none}
+ .pagehead{flex-wrap:nowrap;align-items:center;gap:12px;margin-bottom:14px}.pagehead>div:first-child{flex:1 1 auto}.pagehead:has(.actions .btn){flex-wrap:wrap}
+ h1{font-size:clamp(23px,6.6vw,28px)}
+ .picker select{min-height:42px;font-size:14px}
+ #subnavigation{margin-top:6px}
+ /* Abas: rolam com o dedo; as que passam da borda somem aos poucos, para mostrar que há mais */
+ #subnavigation,.tabs:not(:has(.mark)){gap:20px;scroll-snap-type:x proximity;overscroll-behavior-x:contain;-webkit-mask:linear-gradient(90deg,#000 calc(100% - 26px),#0000);mask:linear-gradient(90deg,#000 calc(100% - 26px),#0000);padding-right:26px}
+ #subnavigation>*,.tabs:not(:has(.mark))>*{scroll-snap-align:start}
+ /* Plataformas: só a escolhida mostra o nome; as outras ficam no logo e cabem todas na tela */
+ .tabs:has(.mark){gap:0;justify-content:space-between;padding-right:0;-webkit-mask:none;mask:none}
+ .tabs button:has(.mark){min-height:48px;gap:6px}.tabs button:has(.mark):not(.selected){font-size:0}.tabs button:has(.mark) small{font-size:13px}.tabs button:has(.mark):not(.selected){padding-inline:9px}.tabs button:has(.mark):not(.selected) small{display:none}
+ /* Período: as datas só aparecem em Personalizado */
+ #sales-period:not(.is-custom)>:is(input,.btn){display:none}#sales-period select{grid-column:1/-1}#sales-period .btn{grid-column:1/-1}
+ .sales-status{margin:10px 0 12px}
+ .metrics{margin-bottom:14px}.card{margin-bottom:14px}.cardhead{padding:15px 16px 12px}.cardpad{padding:16px}
+ .toolbar.in-card,.toolbar.filterbar{padding:12px;gap:9px}.toolbar select{flex:1 1 120px;max-width:none}.toolbar .toggle{flex:1 1 auto}
+ table.mobile-records tbody tr{padding:14px 16px;gap:10px 14px}
+ /* Estoque: três colunas, com o nome em cima e o ajuste à mão */
+ #ops-stock table.mobile-records tbody tr{grid-template-columns:repeat(3,minmax(0,1fr))}
+ #ops-stock .stock-name{max-width:none}#ops-stock .sku-cell{grid-column:1/-1;margin-top:-8px;font-size:14px}#ops-stock .sku-cell::before{display:none}
+ #ops-stock td:last-child{align-self:end}#ops-stock td:last-child::before{display:none}#ops-stock td:last-child .link{min-height:44px;width:100%;justify-content:center;margin:0;border:1px solid var(--mint-line);background:var(--mint)}
+ #ops-stock td[data-label^=Vendeu]::before{content:"Vendeu (30 dias)"}#ops-stock td[data-label^=Repor]::before{content:"Repor"}
+ table.mobile-records td::before{font-size:13px}
+ .conn{padding-left:22px}.sales-connection-head{flex-wrap:wrap;gap:8px 12px}
+ .donut-key button{min-height:42px}
+ .ops-feed li{gap:12px}
+ .strip{margin-bottom:14px}
+ .formactions .btn{flex:1 1 auto}
+ #modal:has(#stock-form),#modal:has(#news){margin:auto auto 0;width:100%;max-width:none;border-radius:18px 18px 0 0;border-width:1px 0 0;padding-bottom:calc(18px + env(safe-area-inset-bottom,0px))}
+}
+.sales-connections .sales-account>div:last-child{font-weight:400;font-size:inherit}
+@media(max-width:400px){.tile .tile-icon{width:28px;height:28px;border-radius:8px}.tile .tile-icon .icon{width:15px;height:15px}.tile .metric-top{font-size:14px}}
+@media(max-width:345px){.mobile-navigation :is(a,button){font-size:11px}.metrics{gap:8px}.metric{padding:11px}.metric strong{font-size:19px}#ops-stock table.mobile-records tbody tr{grid-template-columns:repeat(2,minmax(0,1fr))}}
+/* Celular deitado: menos altura para as barras, mais para o conteúdo */
+@media(max-height:500px) and (max-width:1000px){
+ .topbar{min-height:50px}.topbar .iconbtn{width:38px;height:38px;min-height:38px}.side-head{min-height:52px}
+ main{padding-top:12px}.kicker,.pagehead .subtitle{display:none}.pagehead{margin-bottom:12px}h1{font-size:23px}
+ .sidebar{overflow-y:auto}#navigation{flex:none;overflow:visible;padding-block:4px}.side-foot{padding:6px 12px}.sidebar .side-exit{margin:0}.workspace{padding:6px 10px}
+}
+.evo-key span{white-space:nowrap}
+@media(max-width:760px){
+ #ops-stock td[data-label^=Vendeu]::before{content:"Vendas 30 d"}.toolbar select{flex-basis:172px}
+ .total-row{background:color-mix(in srgb,var(--tone) 7%,var(--paper))}.total-row td{border:0;background:none}
+}
+@media(max-height:500px) and (max-width:1000px){.topbar .install-button{min-height:38px}}

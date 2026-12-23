@@ -1,7 +1,8 @@
 {
-  "version": "a50a1cd036f1ae21",
+  "version": "34b0541c50cca349",
   "assets": [
     "/",
+    "/anuncios.js",
     "/api.js",
     "/app-icons/apple-touch-icon.png",
     "/app-icons/icon-192.png",
@@ -10,6 +11,7 @@
     "/app.js",
     "/auth.css",
     "/auth.js",
+    "/celular.css",
     "/central.js",
     "/concorrentes.js",
     "/cores.css",

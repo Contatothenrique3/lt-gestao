@@ -76,7 +76,7 @@ async function checkConnection(){
 // O navegador só aceita entrar em tela cheia depois de um toque; por isso ela volta no primeiro toque de cada abertura.
 const wideKey='lt-tela-cheia';let leftByUser=false;
 // Ligada por padrão no aplicativo instalado; no navegador, só para quem marcar. A escolha da pessoa sempre vale.
-const openedAsApp=installed();
+const openedAsApp=installed();if(openedAsApp)installButton.hidden=true;
 const wants=()=>{let choice=null;try{choice=localStorage.getItem(wideKey)}catch{/* usa o padrão */}return choice===null?openedAsApp:choice==='1'};
 const goWide=()=>document.documentElement.requestFullscreen({navigationUI:'hide'});
 window.ltTelaCheia={possible:()=>Boolean(document.fullscreenEnabled)&&matchMedia('(pointer:coarse)').matches,on:wants,async set(on){

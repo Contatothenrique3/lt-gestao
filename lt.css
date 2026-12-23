@@ -262,7 +262,8 @@ dialog .formactions{position:sticky;bottom:-24px;z-index:3;margin-bottom:-24px;p
 :is(.clear,.link,.more):hover{background:var(--mint)}
 .more .icon,.tile-link .icon,.strip em .icon{width:16px;height:16px;transition:transform .25s var(--ease)}:is(.more,.tile,.strip):hover :is(.icon:last-child){transform:translateX(3px)}
 .picker{position:relative;display:flex;align-items:center;margin:0}.picker>.icon{position:absolute;left:13px;width:17px;height:17px;color:var(--muted);z-index:1}.picker select{padding-left:38px;font-size:14.5px;font-weight:600;cursor:pointer}
-@media(max-width:1180px){.grid2{grid-template-columns:minmax(0,1fr)}.metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:1180px){.grid2{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:700px){.metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:1000px){
  body{padding-left:0}
  .sidebar{width:min(300px,84vw);transform:translateX(-102%);visibility:hidden;transition:transform .32s var(--ease),visibility 0s .32s;box-shadow:0 0 50px #0b2a2233}
