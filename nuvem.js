@@ -130,7 +130,11 @@ export function createCloud({url,key,domain='notifica.local',fetch=globalThis.fe
    const t=today(),first=t.slice(0,8)+'01',[orders,rows]=await Promise.all([orderProfit(first,t,{select:'status,revenue,ordered_at,external_id'}),get('icomm_goals',mine({select:'revenue',month:'eq.'+first}))]),valid=orders.filter(o=>o.status!=='cancelled');
    return {month:first,today:t,goal:rows[0]?.revenue??null,sold:sum(valid,'revenue'),orders:valid.length};
   },
-  competitors:async()=>({rows:await all('icomm_competitors',mine({select:'id,product_id,channel,competitor,price,url,note,seen_on,created_at',order:'seen_on.desc,created_at.desc'}))}),
+  async competitors(){
+   const [rows,refs,sold]=await Promise.all([all('icomm_competitors',mine({select:'id,product_id,channel,competitor,price,url,note,seen_on,created_at',order:'seen_on.desc,created_at.desc'})),all('icomm_price_references',mine({select:'*',channel:'eq.ML',order:'listing_id'})).catch(()=>[]),all('icomm_order_items',mine({select:'external_id,position,listing_id,sku,title',channel:'eq.ML',order:'external_id.desc,position'})).catch(()=>[])]),last=new Map();
+   for(const i of sold)if(i.listing_id&&!last.has(i.listing_id))last.set(i.listing_id,i);
+   return {rows,references:refs.map(r=>({...r,sku:last.get(r.listing_id)?.sku||'',title:last.get(r.listing_id)?.title||''}))};
+  },
   sheets:async()=>({sheets:await get('icomm_sheets',mine({select:'id,channel,kind,filename,rows,created_at',order:'created_at.desc',limit:20}))}),
  };
  const saveCost=async b=>{

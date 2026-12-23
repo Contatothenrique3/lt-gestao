@@ -21,10 +21,22 @@ const tones={'Dá para cobrir':'good','Margem baixa':'warn','Não cobre':'bad','
 const words={'Dá para cobrir':'Dá para cobrir','Margem baixa':'Cobre com margem baixa','Não cobre':'Não cobre','Sem custo':'Falta o custo','Sem taxa':'Faltam as taxas'};
 const order=['Não cobre','Margem baixa','Dá para cobrir','Sem custo','Sem taxa'];
 
-export const renderCompetitors=header=>header('Concorrentes','Anote o preço dos concorrentes e veja se dá para cobrir sem perder dinheiro.')+'<div id="competitors-view"><section class="card cardpad" role="status">Buscando custos e taxas…</section></div>';
+const higher=r=>r.current_price&&r.suggested_price?Number(r.current_price)/Number(r.suggested_price)-1:null;
+/** Onde o seu preço está em relação à referência do Mercado Livre. */
+export function standing(r){const d=higher(r);return d===null?['Sem comparação','neutral']:d>.1?['Bem mais caro','bad']:d>.01?['Mais caro','warn']:d>=-.01?['Igual à referência','good']:['Mais barato','good']}
+/** Comparação que o próprio Mercado Livre faz com produtos parecidos. Só leitura: nenhum preço muda por aqui. */
+export function referencesView(data,refs){
+ if(!refs?.length)return `<section class="card cardpad"><h2>Comparação automática do Mercado Livre</h2><p class="subtitle">Ainda não há referência de preço para os seus anúncios. Ela aparece depois da busca em Vendas, Conexões, quando o Mercado Livre tiver com o que comparar.</p></section>`;
+ const cost=r=>data.costs.find(c=>r.sku&&plain(c.sku)===plain(r.sku))?.cost??null,rows=[...refs].sort((a,b)=>(higher(b)??-9)-(higher(a)??-9)),above=rows.filter(r=>higher(r)>.01).length,seen=refs.map(r=>r.synced_at).sort().at(-1);
+ const wins={winning:['Ganhando no catálogo','good'],sharing_first_place:['Empatado no catálogo','good'],competing:['Perdendo no catálogo','warn'],listed:['Fora da disputa','neutral']};
+ const answer=r=>{const target=Number(r.price_to_win||r.suggested_price);if(!target||(higher(r)??0)<=.01)return '—';const x=cover(data,'ML',cost(r),target);return `<span class="sales-tag ${tones[x.state]}">${words[x.state]}</span>${x.profit===undefined?'':`<small>${x.profit<0?'faltam':'sobram'} ${brl(Math.abs(x.profit))} por peça</small>`}`};
+ return `<section class="card" id="rival-auto"><div class="cardhead"><div><h2>Comparação automática do Mercado Livre</h2><p>${above?`Você está mais caro em ${above} de ${rows.length} ${rows.length===1?'anúncio':'anúncios'}.`:'Nenhum anúncio seu está acima da referência.'} Atualizada em ${new Intl.DateTimeFormat('pt-BR',{timeZone:'America/Sao_Paulo',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}).format(new Date(seen)).replace(',',' às')}.</p></div></div><div class="tablewrap"><table><thead><tr><th scope="col">Seu anúncio</th><th scope="col" class="right">Seu preço</th><th scope="col" class="right">Referência</th><th scope="col" class="right">Mais barato</th><th scope="col">Situação</th><th scope="col">Se você cobrir</th></tr></thead><tbody>${rows.map(r=>{const [text,tone]=standing(r),d=higher(r),win=wins[r.win_status];return `<tr><td><b>${e(r.title||r.listing_id)}</b><small>${e(r.sku||r.listing_id)}</small>${r.similar_items?.length?`<details class="rival-similar"><summary>Ver ${r.similar_items.length===1?'1 parecido':`${r.similar_items.length} parecidos`}</summary><ul>${r.similar_items.map(s=>`<li><b>${brl(s.price)}</b> ${e(s.title||'Sem título')}${s.sold?` <span>(${new Intl.NumberFormat('pt-BR').format(s.sold)} vendidos)</span>`:''}</li>`).join('')}</ul></details>`:''}</td><td class="right">${r.current_price?brl(r.current_price):'—'}</td><td class="right"><b>${r.suggested_price?brl(r.suggested_price):'—'}</b></td><td class="right">${r.lowest_price?brl(r.lowest_price):'—'}</td><td><span class="sales-tag ${tone}">${text}</span>${d===null||Math.abs(d)<=.01?'':`<small>${pct(Math.abs(d))} ${d>0?'acima':'abaixo'}</small>`}${win?`<small><span class="sales-tag ${win[1]}">${win[0]}</span></small>`:''}${r.price_to_win?`<small>para ganhar: ${brl(r.price_to_win)}</small>`:''}</td><td>${answer(r)}</td></tr>`}).join('')}</tbody></table></div><p class="data-note sales-foot">O Mercado Livre não informa a loja nem o link dos parecidos. Nenhum preço seu muda por aqui.</p></section>`;
+}
+
+export const renderCompetitors=header=>header('Concorrentes','Veja como está o seu preço e se dá para cobrir o dos outros sem perder dinheiro.')+'<div id="competitors-view"><section class="card cardpad" role="status">Buscando custos e taxas…</section></div>';
 
 export function mountCompetitors(root,toast,openSetup){
- let data=null,rows=[],draft={product:'',channel:'SHOPEE',competitor:'',price:'',url:'',seen_on:today()};
+ let data=null,rows=[],references=[],draft={product:'',channel:'SHOPEE',competitor:'',price:'',url:'',seen_on:today()};
  const $=q=>root.querySelector(q),product=id=>data.costs.find(c=>c.product_id===id);
  const find=text=>{const t=plain(text);return t?data.costs.find(c=>plain(c.sku)===t)||(list=>list.length===1?list[0]:null)(data.costs.filter(c=>plain(c.sku+' '+c.description).includes(t))):null};
  const mine=(channel,sku)=>data.recent.find(r=>r.channel===channel&&plain(r.sku)===plain(sku));
@@ -38,7 +50,7 @@ export function mountCompetitors(root,toast,openSetup){
  }
  function paint(){
   const missing=data.tax===null||data.tax===undefined?'o imposto sobre a venda':data.min_margin===null||data.min_margin===undefined?'a margem mínima':'';
-  root.innerHTML=`${missing?`<div class="notice amber"><div><strong>Falta informar ${missing}</strong><p>Sem isso, a conta de quanto sobra fica incompleta.</p></div><button type="button" class="btn" data-rival-setup>Informar agora</button></div>`:''}
+  root.innerHTML=`${referencesView(data,references)}${missing?`<div class="notice amber"><div><strong>Falta informar ${missing}</strong><p>Sem isso, a conta de quanto sobra fica incompleta.</p></div><button type="button" class="btn" data-rival-setup>Informar agora</button></div>`:''}
   <form id="rival-form" class="card cardpad" novalidate><h2>Anotar preço</h2><div class="formgrid rival-fields"><div class="full"><label for="rival-product">Produto</label><input id="rival-product" name="product" list="rival-products" autocomplete="off" placeholder="Digite o nome ou o SKU" value="${e(draft.product)}" required><datalist id="rival-products">${data.costs.map(c=>`<option value="${e(c.sku)}">${e(c.description)}</option>`).join('')}</datalist><p class="hint" id="rival-found">Escolha um produto da lista.</p></div>
   <div><label for="rival-channel">Plataforma</label><select id="rival-channel" name="channel">${Object.entries(names).map(([k,v])=>`<option value="${k}" ${draft.channel===k?'selected':''}>${v}</option>`).join('')}</select></div>${input('competitor','Loja concorrente','Como ela aparece na plataforma.','maxlength="120" autocomplete="off" required')}${input('price','Preço dele (R$)','O que o cliente paga, sem cupom da plataforma.','inputmode="decimal" required')}${input('url','Link do anúncio','Opcional. Começa com https://','inputmode="url" maxlength="500" autocomplete="off"')}${input('seen_on','Visto em','',`type="date" max="${today()}"`)}</div>
   <p class="sales-error" role="alert" hidden></p><div class="formactions"><button class="btn primary">Salvar preço</button></div></form><div id="rival-list">${list()}</div>`;
@@ -48,7 +60,7 @@ export function mountCompetitors(root,toast,openSetup){
  const fail=(text,field)=>{const box=$('#rival-form .sales-error');box.textContent=text;box.hidden=!text;if(field){field.setAttribute('aria-invalid','true');field.focus()}};
  async function load(){
   const [pricing,list]=await Promise.all([request('sales/pricing'),request('sales/competitors')]);
-  data={recent:[],...pricing};rows=list.rows;
+  data={recent:[],...pricing};rows=list.rows;references=list.references||[];
  }
  root.addEventListener('input',event=>{event.stopPropagation();const x=event.target;if(x.name in draft){draft[x.name]=x.value;x.removeAttribute('aria-invalid');if(x.name==='product')found()}});
  root.addEventListener('change',event=>{event.stopPropagation();const x=event.target;if(x.name in draft)draft[x.name]=x.value});

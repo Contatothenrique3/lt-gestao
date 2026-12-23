@@ -171,3 +171,8 @@
 .central-bar p{margin:0}
 .central-facts{margin:0;padding:14px 22px;border-top:0}
 .central-wait{color:var(--muted)}
+.rival-similar{margin-top:8px}
+.rival-similar ul{margin:8px 0 0;padding:0;list-style:none}
+.rival-similar li{padding:4px 0;border-top:1px solid var(--line);font-size:14px}
+.rival-similar li span{color:var(--muted)}
+#competitors-view>*+*{margin-top:22px}
