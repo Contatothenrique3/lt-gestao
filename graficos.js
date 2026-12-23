@@ -1,3 +1,4 @@
+import {isSale} from './lucro.js';
 import {esc as e} from './api.js';
 import {mark} from './marcas.js';
 
@@ -20,7 +21,7 @@ export function timeline(orders,from,to){
  for(let i=0;i<size;i++)groups.set(key(new Date(start+i*day).toISOString().slice(0,10)),{orders:0,revenue:0,profit:0,complete:0});
  const local=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo'});
  for(const o of orders){
-  if(o.situation==='Cancelado')continue;
+  if(!isSale(o))continue;
   const g=groups.get(key(local.format(new Date(o.ordered_at))));if(!g)continue;
   g.orders++;g.revenue+=Number(o.revenue||0);
   if(['OK','Prejuízo','Abaixo do mínimo'].includes(o.situation)){g.profit+=Number(o.profit);g.complete++}
@@ -41,7 +42,7 @@ const shortDate=d=>new Intl.DateTimeFormat('pt-BR',{day:'2-digit',month:'short',
 /** Divide o período em blocos iguais e soma a receita de cada um, junto com o bloco equivalente do período anterior. */
 export function compareSeries(now,before,from,to){
  const size=Math.round((Date.parse(to)-Date.parse(from))/DAY)+1,step=size<=14?1:size<=31?3:size<=100?7:30,n=Math.ceil(size/step),start=addDays(from,-size);
- const total=(orders,first)=>{const out=Array(n).fill(0);for(const o of orders){if(o.situation==='Cancelado')continue;const i=Math.floor((Date.parse(localDay.format(new Date(o.ordered_at)))-Date.parse(first))/DAY/step);if(i>=0&&i<n)out[i]+=Number(o.revenue||0)}return out};
+ const total=(orders,first)=>{const out=Array(n).fill(0);for(const o of orders){if(!isSale(o))continue;const i=Math.floor((Date.parse(localDay.format(new Date(o.ordered_at)))-Date.parse(first))/DAY/step);if(i>=0&&i<n)out[i]+=Number(o.revenue||0)}return out};
  const a=total(now,from),b=total(before,start);
  return a.map((value,i)=>{const first=addDays(from,i*step),last=addDays(from,Math.min(size,(i+1)*step)-1);return {value,previous:b[i],first,last,label:shortDate(first),name:first===last?shortDate(first):`${shortDate(first)} a ${shortDate(last)}`}});
 }

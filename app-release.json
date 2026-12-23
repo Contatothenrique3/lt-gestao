@@ -1,5 +1,5 @@
 {
-  "version": "34b0541c50cca349",
+  "version": "b2578e836b4f406d",
   "assets": [
     "/",
     "/anuncios.js",
@@ -27,6 +27,7 @@
     "/jobs.js",
     "/leitor.js",
     "/lt.css",
+    "/lucro.js",
     "/manifest.webmanifest",
     "/marcas/lt-gestao-escuro.png",
     "/marcas/lt-gestao.png",

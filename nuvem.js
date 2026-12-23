@@ -1,6 +1,7 @@
 // Faz no próprio navegador o que o servidor fazia, falando direto com o Supabase.
 // Usado quando o sistema fica hospedado só como página (GitHub Pages). A chave daqui é pública:
 // quem decide o que cada pessoa vê e muda são as regras do banco, conferidas a cada pedido.
+import {receivedBy,extraRate,realOrders,realProducts,explainAudit,adSpend,idleSpend,isSale,sortOut} from './lucro.js';
 import {readSheet} from './leitor.js';
 
 const PAGE=1000,CHANNELS=['ML','SHOPEE','TIKTOK'],COMPLETE=['OK','Prejuízo','Abaixo do mínimo'],SETTLED=['Conferido','A receber','Cancelado'];
@@ -90,26 +91,37 @@ export function createCloud({url,key,domain='notifica.local',fetch=globalThis.fe
  const sum=(rows,k)=>rows.reduce((s,r)=>s+Number(r[k]??0),0);
 
  // ---------------------------------------------------------------- vendas e lucro
- function summarize(orders){
-  const block=rows=>{
-   const valid=rows.filter(r=>r.situation!=='Cancelado'),done=valid.filter(r=>COMPLETE.includes(r.situation)),base=sum(done,'revenue'),cost=sum(done,'cost'),profit=sum(done,'profit');
-   return {orders:valid.length,cancelled:rows.length-valid.length,complete:done.length,revenue:sum(valid,'revenue'),complete_revenue:base,fees:sum(done,'fees'),shipping:sum(done,'shipping'),cost,tax:sum(done,'tax_amount'),ads:sum(done,'ads_amount'),profit:done.length?profit:null,margin:base?profit/base:null,markup:cost?profit/cost:null};
+ function summarize(orders,idle={}){
+  const block=(rows,lost)=>{
+   const valid=rows.filter(isSale),samples=rows.filter(r=>r.situation==='Amostra'),done=valid.filter(r=>COMPLETE.includes(r.situation)),base=sum(done,'revenue'),all=[...done,...samples],cost=sum(all,'cost'),profit=sum(all,'profit')-lost;
+   return {orders:valid.length,cancelled:rows.filter(r=>r.situation==='Cancelado').length,samples:samples.length,samples_cost:-sum(samples,'profit'),complete:done.length,revenue:sum(valid,'revenue'),complete_revenue:base,fees:sum(done,'fees'),shipping:sum(all,'shipping'),cost,tax:sum(done,'tax_amount'),ads:sum(done,'ads_amount')+lost,profit:all.length||lost?profit:null,margin:base?profit/base:null,markup:cost?profit/cost:null};
   };
   const situations={};for(const r of orders)situations[r.situation]=(situations[r.situation]||0)+1;
-  return {...block(orders),channels:CHANNELS.map(c=>[c,orders.filter(r=>r.channel===c)]).filter(([,r])=>r.length).map(([channel,r])=>({channel,...block(r)})),situations};
+  return {...block(orders,Object.values(idle).reduce((s,v)=>s+v,0)),channels:CHANNELS.map(c=>[c,orders.filter(r=>r.channel===c)]).filter(([c,r])=>r.length||idle[c]).map(([channel,r])=>({channel,...block(r,idle[channel]||0)})),situations};
  }
  const orderProfit=(a,b,extra={})=>all('icomm_order_profit',mine({select:'*',ordered_at:[from(a),until(b)],order:'ordered_at.desc,external_id',...extra}));
+ const itemsOf=(a,b)=>all('icomm_order_items',mine({select:'channel,external_id,position,sku,title,quantity,unit_price,icomm_orders!inner(ordered_at)','icomm_orders.ordered_at':[from(a),until(b)],order:'external_id,position'}));
+ /** O que falta para o lucro real: repasses, média do TikTok e gasto com anúncios das outras plataformas. */
+ const realBase=async(a,b)=>{
+  const since=shift(today(),-90),credits=await all('icomm_ad_credits',mine({select:'channel,amount,starts_on',order:'starts_on,channel'})).catch(()=>[]),first=credits.reduce((d,c)=>c.starts_on<d?c.starts_on:d,a);
+  const [guesses,lines,recent,ads]=await Promise.all([all('icomm_orders',mine({select:'channel,external_id,payout_expected',payout_expected:'not.is.null',ordered_at:[from(a),until(b)],order:'channel,external_id'})).catch(()=>[]),all('icomm_payout_lines',mine({select:'channel,external_order_id,kind,amount',channel:'neq.ML',external_order_id:'not.is.null',released_at:from(a<since?a:since),order:'line_id'})),orderProfit(since,today(),{select:'channel,external_id,status,revenue,fees,fees_estimated,shipping',channel:'eq.TIKTOK'}),all('icomm_ad_daily',mine({select:'channel,day,spend',channel:'neq.TIKTOK',day:['gte.'+first,'lte.'+b],order:'channel,campaign_id,day'}))]);
+  const received=receivedBy(lines),spending=adSpend(ads,credits,a,b),spend=Object.fromEntries(Object.entries(spending).map(([c,s])=>[c,s.own]));
+  return {received,expected:new Map(guesses.map(g=>[g.channel+'|'+g.external_id,Number(g.payout_expected)])),extra:extraRate(recent,received),spend,spending};
+ };
  const setup=async()=>{const [costs,fees,params]=await Promise.all([all('icomm_product_costs',mine({select:'*',order:'sku'})),all('icomm_channel_fees',mine({select:'*',order:'channel,valid_from.desc,min_price'})),get('icomm_sales_params',mine({select:'*',order:'valid_from.desc',limit:12}))]);return {costs,fees,params}};
  const sales={
   async report(p){
-   const [a,b]=period(p),[orders,items]=await Promise.all([orderProfit(a,b),all('icomm_order_items',mine({select:'channel,external_id,position,sku,title,quantity,unit_price,icomm_orders!inner(ordered_at)','icomm_orders.ordered_at':[from(a),until(b)],order:'external_id,position'}))]),groups=new Map();
+   const [a,b]=period(p),[rows,items,real]=await Promise.all([orderProfit(a,b),itemsOf(a,b),realBase(a,b)]),orders=realOrders(rows,real),groups=new Map();
    for(const {channel,external_id,sku,title,quantity,unit_price} of items){const k=channel+'|'+external_id;if(!groups.has(k))groups.set(k,[]);groups.get(k).push({sku,title,quantity,unit_price})}
-   return {summary:summarize(orders),orders:orders.map(o=>({...o,items:groups.get(o.channel+'|'+o.external_id)||[]}))};
+   return {basis:{extra:real.extra,spending:real.spending,paid:orders.filter(o=>o.fees_origin==='extrato').length,expected:orders.filter(o=>o.fees_origin==='prevista').length},summary:summarize(orders,idleSpend(orders,real.spend)),orders:orders.map(o=>({...o,items:groups.get(o.channel+'|'+o.external_id)||[]}))};
   },
-  async previous(p){const [a,b]=period(p),size=Math.round((Date.parse(b)-Date.parse(a))/864e5)+1;return summarize(await orderProfit(shift(a,-size),shift(a,-1)))},
-  async products(p){const [a,b]=period(p);return {rows:await rpc('icomm_product_profit',{w:workspace(),date_from:a,date_to:b})}},
+  async previous(p){const [a,b]=period(p),size=Math.round((Date.parse(b)-Date.parse(a))/864e5)+1;return summarize(sortOut(await orderProfit(shift(a,-size),shift(a,-1))))},
+  async products(p){const [a,b]=period(p),[rows,before,items,real,aliases,known]=await Promise.all([rpc('icomm_product_profit',{w:workspace(),date_from:a,date_to:b}),orderProfit(a,b),itemsOf(a,b),realBase(a,b),all('icomm_sku_aliases',mine({select:'channel,external_sku,product_id',order:'channel,external_sku'})),all('icomm_product_costs',mine({select:'product_id,sku',order:'sku'}))]);
+   const skus=new Map(known.map(x=>[x.product_id,String(x.sku).trim().toUpperCase()])),alias=new Map(aliases.map(x=>[x.channel+'|'+x.external_sku,skus.get(x.product_id)]));
+   const codeOf=i=>{const s=String(i.sku||'').trim();return alias.get(i.channel+'|'+s.toLowerCase())||alias.get('|'+s.toLowerCase())||s.toUpperCase()||'Sem SKU'};
+   return {rows:realProducts(rows,before,realOrders(before,real),items,codeOf)}},
   async audit(p){
-   const [a,b]=period(p),order={order:'ordered_at.desc,external_id'},[rows,loose]=await Promise.all([all('icomm_financial_audit',mine({select:'*',ordered_at:[from(a),until(b)],...order})),all('icomm_financial_audit',mine({select:'*',has_order:'eq.false',last_release:[from(a),until(b)],order:'last_release.desc,external_id'}))]);rows.push(...loose);
+   const [a,b]=period(p),order={order:'ordered_at.desc,external_id'},[found,loose]=await Promise.all([all('icomm_financial_audit',mine({select:'*',ordered_at:[from(a),until(b)],...order})),all('icomm_financial_audit',mine({select:'*',has_order:'eq.false',last_release:[from(a),until(b)],order:'last_release.desc,external_id'}))]),rows=explainAudit([...found,...loose]);
    const compared=rows.filter(r=>r.difference!==null&&r.finding!=='Cancelado'),issues=rows.filter(r=>!SETTLED.includes(r.finding));
    return {summary:{expected:sum(compared,'expected'),received:sum(compared,'received'),difference:sum(compared,'difference'),compared:compared.length,waiting:rows.filter(r=>r.finding==='A receber').length,issues:issues.length,open:issues.filter(r=>['open','claimed'].includes(r.review_status)).length},rows};
   },
@@ -128,7 +140,7 @@ export function createCloud({url,key,domain='notifica.local',fetch=globalThis.fe
   },
   connections:async()=>({connections:await get('icomm_channel_connections',mine({select:'*',order:'channel'}))}),
   async goal(){
-   const t=today(),first=t.slice(0,8)+'01',[orders,rows]=await Promise.all([orderProfit(first,t,{select:'status,revenue,ordered_at,external_id'}),get('icomm_goals',mine({select:'revenue',month:'eq.'+first}))]),valid=orders.filter(o=>o.status!=='cancelled');
+   const t=today(),first=t.slice(0,8)+'01',[orders,rows]=await Promise.all([orderProfit(first,t,{select:'status,revenue,ordered_at,external_id'}),get('icomm_goals',mine({select:'revenue',month:'eq.'+first}))]),valid=orders.filter(o=>o.status==='paid'&&Number(o.revenue)>0);
    return {month:first,today:t,goal:rows[0]?.revenue??null,sold:sum(valid,'revenue'),orders:valid.length};
   },
   async competitors(){
