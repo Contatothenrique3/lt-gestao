@@ -1,5 +1,5 @@
 {
-  "version": "6ab4f4287e992a92",
+  "version": "893a8f7968e6d152",
   "assets": [
     "/",
     "/api.js",
@@ -26,6 +26,8 @@
     "/leitor.js",
     "/lt.css",
     "/manifest.webmanifest",
+    "/marcas/lt-gestao-escuro.png",
+    "/marcas/lt-gestao.png",
     "/marcas/mercado-livre.png",
     "/marcas/shopee.png",
     "/marcas/tiktok-shop.png",

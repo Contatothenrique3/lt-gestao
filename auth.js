@@ -1,11 +1,12 @@
 import {request,esc} from './api.js';
+import {logo} from './marcas.js';
 import {clearSnapshot,readSnapshot} from './offline-store.js';
 import {connectBackend} from './jobs.js';
 
 let loaded=false;
 function screen(content){document.querySelector('#main').innerHTML=`<section class="card cardpad auth-card">${content}</section>`;document.body.dataset.auth='required';}
 function fail(text){const target=document.querySelector('#auth-error');if(target)target.textContent=text;}
-function loginScreen(){screen(`<img class="auth-mark" src="./favicon.svg" width="56" height="56" alt=""><h1>Entre no LT Gestão</h1><form id="cloud-login"><label for="auth-user">Usuário</label><input id="auth-user" name="email" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" required><label for="auth-password">Senha</label><input id="auth-password" name="password" type="password" autocomplete="current-password" required><p id="auth-error" role="alert"></p><button class="btn primary" type="submit">Entrar</button></form><p class="hint">Sua senha não é guardada neste aplicativo.</p>`);}
+function loginScreen(){screen(`<div class="auth-mark">${logo(212,55)}</div><h1>Entre no LT Gestão</h1><form id="cloud-login"><label for="auth-user">Usuário</label><input id="auth-user" name="email" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" required><label for="auth-password">Senha</label><input id="auth-password" name="password" type="password" autocomplete="current-password" required><p id="auth-error" role="alert"></p><button class="btn primary" type="submit">Entrar</button></form><p class="hint">Sua senha não é guardada neste aplicativo.</p>`);}
 function workspaceScreen(data){screen(`<span class="eyebrow">${esc(data.email)}</span><h1>Escolha sua operação</h1><p class="subtitle">Cada empresa mantém seus cadastros e histórico separados.</p><div class="workspace-choices">${data.workspaces.map(w=>`<button class="btn" data-workspace="${esc(w.id)}">${esc(w.name)}</button>`).join('')}</div><details ${data.workspaces.length?'':'open'}><summary>Criar uma operação</summary><form id="cloud-workspace"><label for="workspace-name">Nome da empresa ou operação</label><input id="workspace-name" name="name" maxlength="150" required><button type="submit" class="btn primary">Criar operação</button></form></details><p id="auth-error" role="alert"></p><button class="btn" id="cloud-logout">Sair da conta</button>`);}
 async function loadSession(){
   try{

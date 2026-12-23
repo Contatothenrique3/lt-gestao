@@ -49,3 +49,5 @@ main .tabs .tab-ML.selected{border-bottom-color:#f5cf00}main .tabs .tab-SHOPEE.s
 .mark.has-logo{width:26px;height:26px;padding:3px;border:1px solid var(--line);background:#fff;box-shadow:none}.mark.has-logo.is-small{width:20px;height:20px;padding:2px}.mark.has-logo.is-mid{width:38px;height:38px;padding:5px}.mark.has-logo.is-big{width:52px;height:52px;padding:6px}
 .mark-ML.has-logo{padding-inline:1px}.mark-ML.has-logo.is-mid,.mark-ML.has-logo.is-big{padding-inline:3px}
 :root[data-theme=dark] .mark.has-logo{border-color:transparent}
+.logo-escuro,:root[data-theme=dark] .logo-claro{display:none!important}:root[data-theme=dark] .logo-escuro{display:block!important}
+.brand:hover img{transform:scale(1.03)}
