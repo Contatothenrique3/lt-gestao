@@ -2,7 +2,7 @@
 // Usado quando o sistema fica hospedado só como página (GitHub Pages). A chave daqui é pública:
 // quem decide o que cada pessoa vê e muda são as regras do banco, conferidas a cada pedido.
 import {total} from './dinheiro.js';
-import {receivedBy,extraRate,realOrders,realProducts,explainAudit,adSpend,creditLeft,idleSpend,isSale,sortOut} from './lucro.js';
+import {receivedBy,extraRate,realOrders,realProducts,explainAudit,adSpend,creditLeft,idleSpend,isSale,sortOut,unitsOf} from './lucro.js';
 import {readSheet} from './leitor.js';
 
 const PAGE=1000,CHANNELS=['ML','SHOPEE','TIKTOK'],COMPLETE=['OK','Prejuízo','Abaixo do mínimo'],SETTLED=['Conferido','A receber','Cancelado','Sem extrato'];
@@ -123,8 +123,12 @@ export function createCloud({url,key,domain='notifica.local',fetch=globalThis.fe
   async report(p){
    const [a,b]=period(p),[rows,items,real]=await Promise.all([orderProfit(a,b),itemsOf(a,b),realBase(a,b)]),orders=realOrders(rows,real),groups=new Map();
    for(const {channel,external_id,listing_id,sku,title,quantity,unit_price} of items){const k=channel+'|'+external_id;if(!groups.has(k))groups.set(k,[]);groups.get(k).push({listing_id,sku,title,quantity,unit_price})}
-   return {basis:{extra:real.extra,spending:real.spending,idle:idleSpend(orders,real.spend),credit:real.left,paid:orders.filter(o=>o.fees_origin==='extrato').length,expected:orders.filter(o=>o.fees_origin==='prevista').length},summary:summarize(orders,idleSpend(orders,real.spend)),orders:orders.map(o=>({...o,items:groups.get(o.channel+'|'+o.external_id)||[]}))};
+   const full=orders.map(o=>({...o,items:groups.get(o.channel+'|'+o.external_id)||[]})),summary=summarize(orders,idleSpend(orders,real.spend));
+   summary.units=unitsOf(full);for(const c of summary.channels)c.units=unitsOf(full.filter(o=>o.channel===c.channel));
+   return {basis:{extra:real.extra,spending:real.spending,idle:idleSpend(orders,real.spend),credit:real.left,paid:orders.filter(o=>o.fees_origin==='extrato').length,expected:orders.filter(o=>o.fees_origin==='prevista').length},summary,orders:full};
   },
+  /** Nomes, códigos alternativos e composição dos kits, para contar produtos por tamanho. */
+  async catalog(){const [costs,aliases,kits]=await Promise.all([all('icomm_product_costs',mine({select:'product_id,sku,description',order:'sku'})),all('icomm_sku_aliases',mine({select:'channel,external_sku,product_id',order:'channel,external_sku'})),all('icomm_kit_items',mine({select:'kit_id,component_id,quantity',order:'kit_id,component_id'}))]);return {costs,aliases,kits}},
   /** Junta lucro real, custos, concorrentes e campanhas; a tela calcula onde o dinheiro vaza. */
   async leaks(p){
    const [a,b]=period(p),[report,pricing,rivals,campaigns,aliases]=await Promise.all([sales.report(p),sales.pricing(),sales.competitors().catch(()=>({rows:[]})),rpc('icomm_ads_report',{w:workspace(),date_from:a,date_to:b}).catch(()=>[]),all('icomm_sku_aliases',mine({select:'channel,external_sku,product_id',order:'channel,external_sku'})).catch(()=>[])]);

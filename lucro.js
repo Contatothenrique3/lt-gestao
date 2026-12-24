@@ -7,6 +7,9 @@ export function receivedBy(lines){const m=new Map();for(const l of lines)if(l.ex
 /** Pedidos que não são venda: não entram no faturamento, na quantidade nem na meta. */
 export const NOT_SALE=['Cancelado','Aguardando pagamento','Repetido','Amostra'];
 export const isSale=o=>!NOT_SALE.includes(o.situation);
+/** Itens cobrados do pedido; brinde não conta como produto vendido. */
+export const soldItems=o=>(o.items||[]).filter(i=>Number(i.quantity)*Number(i.unit_price)>0);
+export const unitsOf=orders=>orders.filter(isSale).reduce((s,o)=>s+soldItems(o).reduce((t,i)=>t+Number(i.quantity),0),0);
 const local=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo'}),dayOf=o=>local.format(new Date(o.ordered_at));
 /** Separa o que chegou como pedido, mas não é venda paga. */
 export function sortOut(orders){

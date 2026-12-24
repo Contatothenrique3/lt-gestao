@@ -31,7 +31,7 @@ function activeNavigation(){
 }
 function responsiveTables(){
   for(const table of main.querySelectorAll('.tablewrap table')){
-    if(table.closest('.comparison')||table.dataset.adapted)return;
+    if(table.closest('.comparison')||table.dataset.adapted)continue;
     const headers=[...table.querySelectorAll('thead th')].map(el=>el.textContent.trim());
     if(headers.length<3)continue;
     table.dataset.adapted='true';table.classList.add('mobile-records');
