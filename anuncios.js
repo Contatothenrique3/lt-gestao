@@ -1,5 +1,6 @@
 // Contas da tela de Anúncios: cada plataforma com os próprios números e "Todas" com a soma.
-const sum=(rows,key)=>rows.reduce((s,r)=>s+Number(r[key]??0),0);
+import {total} from './dinheiro.js';
+const sum=(rows,key)=>total(rows,r=>r[key]);
 export const ALL='ALL';
 export const pick=(rows,channel)=>channel===ALL?rows:rows.filter(r=>r.channel===channel);
 export function adSummary(rows){

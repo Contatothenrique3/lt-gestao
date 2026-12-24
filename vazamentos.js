@@ -3,11 +3,12 @@ import {esc as e,money as brl,pct} from './api.js';
 import {icon} from './icons.js';
 import {brand,mark} from './marcas.js';
 import {isSale} from './lucro.js';
+import {exact,total as sum} from './dinheiro.js';
 import {account,priceFor,friendly,tiers} from './preco.js';
 import {feesFor,costsFor} from './concorrentes.js';
 
 const names={ML:'Mercado Livre',SHOPEE:'Shopee',TIKTOK:'TikTok Shop'};
-const n=v=>Number(v??0),sum=(rows,f)=>rows.reduce((s,r)=>s+f(r),0),low=s=>String(s||'').trim().toLowerCase();
+const n=v=>Number(v??0),low=s=>String(s||'').trim().toLowerCase();
 /** Mesmo tamanho e mesmo custo: as cores contam como um anúncio só. */
 const family=(sku,cost)=>String(sku).split('-')[0].toUpperCase()+'|'+n(cost).toFixed(2);
 const label=(p,one)=>one?p.description:p.description.split(' - ')[0].replace(/^(solteiro \S+) .*$/i,'$1');
@@ -38,7 +39,7 @@ export function findLeaks({orders,idle={},pricing,rivals=[],campaigns=[],bonus={
   });
  }
  for(const [c,v] of Object.entries(idle)){const x=channel(c);x.ad_leak+=n(v);x.ads+=n(v);x.profit-=n(v)}
- const list=Object.values(channels).map(c=>({...c,profit:c.profit-c.samples,leak:c.price+c.ad_leak+c.samples})).map(c=>({...c,per100:c.revenue?c.leak/c.revenue*100:null})).sort((a,b)=>b.leak-a.leak);
+ const tidy=o=>Object.fromEntries(Object.entries(o).map(([k,v])=>[k,typeof v==='number'?exact(v):v])),list=Object.values(channels).map(tidy).map(c=>({...c,profit:c.profit-c.samples,leak:c.price+c.ad_leak+c.samples})).map(c=>({...c,per100:c.revenue?c.leak/c.revenue*100:null})).sort((a,b)=>b.leak-a.leak);
  const later=c=>pricing.fees.filter(f=>f.channel===c&&f.valid_from>today).map(f=>f.valid_from).sort()[0]||'';
  const listings=[...groups.values()].map(g=>{
   const fees=feesFor(pricing,g.channel),r={...g,margin:g.revenue?g.profit/g.revenue:null,suggested:null,now:null,later:null,rival:null};

@@ -93,10 +93,10 @@ export function mountHome(root,state){
  async function load(first){
   const current=++turn,{size:length,from,to,oldFrom,oldTo}=spanOf(range),brief=length<=3,single=length===1,period='?'+new URLSearchParams({from,to}),old='?'+new URLSearchParams({from:oldFrom,to:oldTo}),month='?'+new URLSearchParams({from:daysAgo(29),to:daysAgo(0)});
   // Pendências não somem em períodos curtos: olham sempre pelo menos 30 dias.
-  const pending=brief?Promise.all([request('sales/report'+month),request('sales/audit'+month),request('sales/ads'+month)]).catch(()=>null):null;
+  const pending=brief?Promise.all([request('sales/report'+month),request('sales/audit'+month),request('sales/ads'+month+'&horas=0')]).catch(()=>null):null;
   const alive=()=>current===turn&&body.isConnected;
   try{
-   const [report,past,audit,ads,stock,orders]=await Promise.all([request('sales/report'+period),request('sales/report'+old),brief?null:request('sales/audit'+period),brief?null:request('sales/ads'+period),request('ops/stock').catch(()=>null),request('ops/orders').catch(()=>null)]);if(!alive())return;if(orders)markNews(orders.events);
+   const [report,past,audit,ads,stock,orders]=await Promise.all([request('sales/report'+period),request('sales/report'+old),brief?null:request('sales/audit'+period),brief?null:request('sales/ads'+period+'&horas=0'),request('ops/stock').catch(()=>null),request('ops/orders').catch(()=>null)]);if(!alive())return;if(orders)markNews(orders.events);
    const before=brief&&range!=='ontem'?untilSameHour(past.orders,length):past,quiet=!report.orders.length&&!past.orders.length;
    // Dia sem venda não é loja nova: só mostra os primeiros passos se também não houve nada em 30 dias.
    const recent=quiet&&brief?await pending:null;if(!alive())return;

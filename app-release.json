@@ -1,5 +1,5 @@
 {
-  "version": "a9819cdaa5ee1423",
+  "version": "bc5985286a3def78",
   "assets": [
     "/",
     "/anuncios.js",
@@ -15,6 +15,7 @@
     "/central.js",
     "/concorrentes.js",
     "/cores.css",
+    "/dinheiro.js",
     "/ean.css",
     "/ean.js",
     "/equipe.js",
@@ -22,6 +23,7 @@
     "/filtros.js",
     "/fonts/dm-sans.woff2",
     "/graficos.js",
+    "/historico.js",
     "/home.js",
     "/icones.js",
     "/icons.js",

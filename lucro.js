@@ -1,8 +1,9 @@
 // Lucro real: troca a estimativa pelo que a plataforma descontou e tira o gasto com anúncios.
-const n=v=>Number(v??0),sum=(rows,f)=>rows.reduce((s,r)=>s+f(r),0),DONE=['OK','Prejuízo','Abaixo do mínimo'];
+import {add,total as sum} from './dinheiro.js';
+const n=v=>Number(v??0),DONE=['OK','Prejuízo','Abaixo do mínimo'];
 const key=o=>o.channel+'|'+o.external_id;
 /** Quanto cada pedido já recebeu, sem as linhas de anúncio avulsas. */
-export function receivedBy(lines){const m=new Map();for(const l of lines)if(l.external_order_id&&l.kind!=='ads'){const k=l.channel+'|'+l.external_order_id;m.set(k,(m.get(k)||0)+n(l.amount))}return m}
+export function receivedBy(lines){const m=new Map();for(const l of lines)if(l.external_order_id&&l.kind!=='ads'){const k=l.channel+'|'+l.external_order_id;m.set(k,add(m.get(k),l.amount))}return m}
 /** Pedidos que não são venda: não entram no faturamento, na quantidade nem na meta. */
 export const NOT_SALE=['Cancelado','Aguardando pagamento','Repetido','Amostra'];
 export const isSale=o=>!NOT_SALE.includes(o.situation);
@@ -38,7 +39,7 @@ export function adSpend(rows,credits,from,to){
   let own=n(r.spend);const total=own;
   for(const c of left)if(c.channel===r.channel&&c.starts_on<=r.day&&own>0){const used=Math.min(own,c.amount);c.amount-=used;own-=used}
   if(r.day<from||r.day>to)continue;
-  const s=out[r.channel]||(out[r.channel]={total:0,own:0});s.total+=total;s.own+=own;
+  const s=out[r.channel]||(out[r.channel]={total:0,own:0});s.total=add(s.total,total);s.own=add(s.own,own);
  }
  return out;
 }
@@ -60,13 +61,13 @@ export function realOrders(raw,{received,extra,spend,expected=new Map()}){
   if(o.situation==='Amostra'){const due=got??forecast,shipping=due<0?-due:n(o.shipping);return {...o,fees:0,tax_amount:0,ads_amount:0,shipping,profit:-n(o.cost)-shipping,margin:null,markup:null}}
   if(!isSale(o)||!(n(o.revenue)>0))return o;
   const paid=o.channel!=='ML'&&got>0,shipping=n(o.shipping);let fees=o.fees,origin=o.fees_origin,ads=n(o.ads_amount),ads_origin=ads?'percentual':'';
-  if(paid){fees=n(o.revenue)-shipping-got;origin='extrato';if(o.channel==='TIKTOK'){ads=0;ads_origin=''}}
-  else if(forecast>0){fees=n(o.revenue)-shipping-forecast;origin='prevista';ads=0;ads_origin=''}
+  if(paid){fees=add(o.revenue,-shipping,-got);origin='extrato';if(o.channel==='TIKTOK'){ads=0;ads_origin=''}}
+  else if(forecast>0){fees=add(o.revenue,-shipping,-forecast);origin='prevista';ads=0;ads_origin=''}
   else if(o.channel==='TIKTOK'&&extra!==null){ads=n(o.revenue)*extra;ads_origin='media'}
   if(rate[o.channel]){ads=n(o.revenue)*rate[o.channel];ads_origin='gasto'}
   const next={...o,fees,fees_origin:origin,ads_amount:ads,ads_origin};
   if([fees,o.shipping,o.cost,o.tax].some(v=>v===null||v===undefined))return next;
-  const profit=n(o.revenue)-n(fees)-shipping-n(o.cost)-n(o.tax_amount)-ads,margin=profit/n(o.revenue),min=o.min_margin;
+  const profit=add(o.revenue,-n(fees),-shipping,-n(o.cost),-n(o.tax_amount),-ads),margin=profit/n(o.revenue),min=o.min_margin;
   return {...next,profit,margin,markup:n(o.cost)?profit/n(o.cost):null,situation:profit<0?'Prejuízo':min!==null&&min!==undefined&&margin<n(min)?'Abaixo do mínimo':'OK'};
  });
 }
@@ -82,9 +83,11 @@ export function realProducts(rows,before,after,items,codeOf){
  return rows.map(r=>{const d=delta.get(r.sku);if(!d||r.profit===null)return r;const profit=n(r.profit)+d.profit,base=n(r.complete_revenue)-d.sold;return {...r,...(d.units?{units:n(r.units)-d.units,orders:n(r.orders)-d.orders,revenue:n(r.revenue)-d.sold,complete_revenue:base}:{}),fees:n(r.fees)+d.fees,ads:n(r.ads)+d.ads,profit,margin:base>0?profit/base:null}}).filter(r=>n(r.units)>0);
 }
 /** No TikTok, anúncio e afiliado saem do repasse. Até 21% da venda é esse desconto; acima disso, continua para conferir. */
-export function explainAudit(rows){
+export function explainAudit(rows,statements=null){
  const free=r=>r.channel==='TIKTOK'&&r.finding==='Sem valor';
  return rows.map(r=>{
+  // Plataforma de que nunca chegou extrato: não há como dizer que o repasse atrasou.
+  if(statements&&!statements.has(r.channel)&&['A receber','Repasse atrasado'].includes(r.finding))return {...r,finding:'Sem extrato'};
   // Amostra não gera repasse; quando o TikTok cobra o frete, o valor aparece negativo e já está no lucro.
   if(free(r)&&/^\d{15,}$/.test(r.external_id))return {...r,expected:r.received,difference:r.received===null?null:0,finding:'Conferido'};
   if(free(r)&&rows.some(x=>x!==r&&free(x)&&/^\d{15,}$/.test(x.external_id)&&dayOf(x)===dayOf(r)))return {...r,finding:'Cancelado'};

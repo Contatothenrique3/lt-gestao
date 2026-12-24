@@ -1,10 +1,11 @@
 // Faz no próprio navegador o que o servidor fazia, falando direto com o Supabase.
 // Usado quando o sistema fica hospedado só como página (GitHub Pages). A chave daqui é pública:
 // quem decide o que cada pessoa vê e muda são as regras do banco, conferidas a cada pedido.
+import {total} from './dinheiro.js';
 import {receivedBy,extraRate,realOrders,realProducts,explainAudit,adSpend,creditLeft,idleSpend,isSale,sortOut} from './lucro.js';
 import {readSheet} from './leitor.js';
 
-const PAGE=1000,CHANNELS=['ML','SHOPEE','TIKTOK'],COMPLETE=['OK','Prejuízo','Abaixo do mínimo'],SETTLED=['Conferido','A receber','Cancelado'];
+const PAGE=1000,CHANNELS=['ML','SHOPEE','TIKTOK'],COMPLETE=['OK','Prejuízo','Abaixo do mínimo'],SETTLED=['Conferido','A receber','Cancelado','Sem extrato'];
 const PENDING=[0,1,3,4,7,8],ORDER='id,numero,situacao,valor,canal,cliente,criado_em,data_limite',EVENT='id,kind,title,body,data,created_at';
 const FLAGS=['notify_sales','notify_cancel','notify_low_stock','notify_out_of_stock','notify_pending','notify_ads_hour','notify_low_margin','notify_promo_end','use_product_minimum'];
 const LIMITS={low_stock_threshold:['Estoque baixo',0,100000],min_sale_value:['Vendas a partir de',0,1000000],pending_remind_hours:['Resumo a cada',1,24]};
@@ -71,9 +72,17 @@ export function createCloud({url,key,domain='notifica.local',fetch=globalThis.fe
   return new Problem('Os dados não atendem às restrições do cadastro, ou o registro não existe mais.');
  }
  const q=(table,filters)=>{const p=new URLSearchParams();for(const [k,v] of Object.entries(filters))for(const x of [].concat(v))if(x!==undefined&&x!==null)p.append(k,x);return `${table}?${p}`};
- const run=async(method,path,options)=>{try{return (await send(method,path,options)).data}catch(error){throw translate(error)}};
- const get=(table,filters)=>run('GET',q(table,filters));
- const rpc=(name,args)=>run('POST','rpc/'+name,{body:args});
+ const run=async(method,path,options)=>{shared.clear();try{return (await send(method,path,options)).data}catch(error){throw translate(error)}finally{shared.clear()}};
+ // A mesma leitura pedida por várias partes da tela vai ao banco uma vez só. Vale por instantes, e qualquer gravação descarta tudo.
+ const shared=new Map(),READS=new Set(['icomm_summary','icomm_ads_report','icomm_channel_hours','icomm_stock_pace','icomm_product_profit','icomm_promotions_report']);
+ async function read(id,ask){
+  const old=shared.get(id);let work=old&&now()-old.at<4000?old.work:null;
+  if(!work){work=ask().then(r=>r.data,error=>{throw translate(error)});const entry={at:now().getTime(),work};shared.set(id,entry);work.catch(()=>{if(shared.get(id)===entry)shared.delete(id)})}
+  return structuredClone(await work);
+ }
+ const who=()=>load('lt-sessao')?.user_id||'';
+ const get=(table,filters)=>{const path=q(table,filters);return read(who()+path,()=>send('GET',path))};
+ const rpc=(name,args)=>READS.has(name)?read(who()+name+JSON.stringify(args),()=>send('POST','rpc/'+name,{body:args})):run('POST','rpc/'+name,{body:args});
  const mine=filters=>({workspace_id:'eq.'+workspace(),...filters});
  async function all(table,filters,top=50000){
   const rows=[];for(;;){const page=await get(table,{...filters,limit:PAGE,offset:rows.length});rows.push(...page);if(page.length<PAGE)return rows;need(rows.length<top,'Período com pedidos demais. Escolha menos dias.')}
@@ -88,7 +97,7 @@ export function createCloud({url,key,domain='notifica.local',fetch=globalThis.fe
  const decimal=(v,label,low=0)=>{let t=String(v??'').trim().replace('R$','').trim();need(t,`${label}: preencha o valor`);if(t.includes(','))t=t.replaceAll('.','').replace(',','.');need(/^-?\d+(\.\d+)?$/.test(t),`${label}: valor não numérico`);need(Number(t)>=low,`${label}: valor fora do intervalo permitido`);return t};
  const period=p=>{const a=day(p.get('from'),'Data inicial'),b=day(p.get('to'),'Data final');need(b>=a,'A data final deve ser igual ou posterior à inicial.');need((Date.parse(b)-Date.parse(a))/864e5<=366,'Consulte no máximo 366 dias por vez.');return [a,b]};
  const from=d=>`gte.${d}T00:00:00-03:00`,until=d=>`lt.${shift(d,1)}T00:00:00-03:00`;
- const sum=(rows,k)=>rows.reduce((s,r)=>s+Number(r[k]??0),0);
+ const sum=(rows,k)=>total(rows,r=>r[k]);
 
  // ---------------------------------------------------------------- vendas e lucro
  function summarize(orders,idle={}){
@@ -124,18 +133,26 @@ export function createCloud({url,key,domain='notifica.local',fetch=globalThis.fe
    if(b===today())for(const [c,left] of Object.entries(report.basis.credit||{})){const sold=report.summary.channels.find(x=>x.channel===c)?.complete_revenue,total=report.basis.spending[c]?.total;if(sold>0&&total>0)bonus[c]={left,rate:total/sold}}
    return {orders,idle:report.basis.idle,pricing,rivals:rivals.rows,campaigns,bonus,today:today()};
   },
+  /** Quem mudou custo, taxa, imposto, bônus ou estoque, e quando. */
+  async changes(){
+   const [rows,people,costs]=await Promise.all([get('icomm_audit_log',mine({select:'id,action,entity,entity_id,before_json,after_json,actor_id,created_at',entity:'in.(custo,taxa,parametros,bonus_anuncio,estoque)',order:'created_at.desc',limit:30})),rpc('icomm_team',{w:workspace()}).catch(()=>[]),all('icomm_product_costs',mine({select:'product_id,description',order:'sku'})).catch(()=>[])]),names=new Map(people.map(p=>[p.user_id,String(p.email).split('@')[0]])),products=new Map(costs.map(c=>[c.product_id,c.description]));
+   return {rows:rows.map(r=>({...r,who:r.actor_id?names.get(r.actor_id)||(r.actor_id===load('lt-sessao')?.user_id?'você':'outra pessoa'):'sistema',product:products.get((r.after_json||r.before_json||{}).product_id)||''}))};
+  },
   async previous(p){const [a,b]=period(p),size=Math.round((Date.parse(b)-Date.parse(a))/864e5)+1;return summarize(sortOut(await orderProfit(shift(a,-size),shift(a,-1))))},
   async products(p){const [a,b]=period(p),[rows,before,items,real,aliases,known]=await Promise.all([rpc('icomm_product_profit',{w:workspace(),date_from:a,date_to:b}),orderProfit(a,b),itemsOf(a,b),realBase(a,b),all('icomm_sku_aliases',mine({select:'channel,external_sku,product_id',order:'channel,external_sku'})),all('icomm_product_costs',mine({select:'product_id,sku',order:'sku'}))]);
    const skus=new Map(known.map(x=>[x.product_id,String(x.sku).trim().toUpperCase()])),alias=new Map(aliases.map(x=>[x.channel+'|'+x.external_sku,skus.get(x.product_id)]));
    const codeOf=i=>{const s=String(i.sku||'').trim();return alias.get(i.channel+'|'+s.toLowerCase())||alias.get('|'+s.toLowerCase())||s.toUpperCase()||'Sem SKU'};
    return {rows:realProducts(rows,before,realOrders(before,real),items,codeOf)}},
   async audit(p){
-   const [a,b]=period(p),order={order:'ordered_at.desc,external_id'},[found,loose]=await Promise.all([all('icomm_financial_audit',mine({select:'*',ordered_at:[from(a),until(b)],...order})),all('icomm_financial_audit',mine({select:'*',has_order:'eq.false',last_release:[from(a),until(b)],order:'last_release.desc,external_id'}))]),rows=explainAudit([...found,...loose]);
+   const [a,b]=period(p),order={order:'ordered_at.desc,external_id'},[found,loose]=await Promise.all([all('icomm_financial_audit',mine({select:'*',ordered_at:[from(a),until(b)],...order})),all('icomm_financial_audit',mine({select:'*',has_order:'eq.false',last_release:[from(a),until(b)],order:'last_release.desc,external_id'}))]),raw=[...found,...loose];
+   const arrived=new Set(raw.filter(r=>r.received!==null).map(r=>r.channel)),unsure=[...new Set(raw.map(r=>r.channel))].filter(c=>!arrived.has(c));
+   for(const c of unsure)if((await get('icomm_payout_lines',mine({select:'line_id',channel:'eq.'+c,limit:1}))).length)arrived.add(c);
+   const rows=explainAudit(raw,arrived);
    const compared=rows.filter(r=>r.difference!==null&&r.finding!=='Cancelado'),issues=rows.filter(r=>!SETTLED.includes(r.finding));
-   return {summary:{expected:sum(compared,'expected'),received:sum(compared,'received'),difference:sum(compared,'difference'),compared:compared.length,waiting:rows.filter(r=>r.finding==='A receber').length,issues:issues.length,open:issues.filter(r=>['open','claimed'].includes(r.review_status)).length},rows};
+   return {summary:{expected:sum(compared,'expected'),received:sum(compared,'received'),difference:sum(compared,'difference'),compared:compared.length,waiting:rows.filter(r=>r.finding==='A receber').length,unseen:rows.filter(r=>r.finding==='Sem extrato').length,issues:issues.length,open:issues.filter(r=>['open','claimed'].includes(r.review_status)).length},rows};
   },
   async ads(p){
-   const [a,b]=period(p),w=workspace(),[rows,...byChannel]=await Promise.all([rpc('icomm_ads_report',{w,date_from:a,date_to:b}),...CHANNELS.map(c=>rpc('icomm_channel_hours',{w,channel_code:c}))]),hours=Object.fromEntries(CHANNELS.map((c,i)=>[c,byChannel[i]])),spend=sum(rows,'spend'),revenue=sum(rows,'revenue');
+   const [a,b]=period(p),w=workspace(),[rows,...byChannel]=await Promise.all([rpc('icomm_ads_report',{w,date_from:a,date_to:b}),...(p.get('horas')==='0'?[]:CHANNELS.map(c=>rpc('icomm_channel_hours',{w,channel_code:c})))]),hours=Object.fromEntries(CHANNELS.map((c,i)=>[c,byChannel[i]])),spend=sum(rows,'spend'),revenue=sum(rows,'revenue');
    return {summary:{spend,revenue,acos:revenue?spend/revenue:null,roas:spend?revenue/spend:null,losing:rows.filter(r=>['Dá prejuízo','Gastou sem vender'].includes(r.situation)).length,includes_organic:rows.some(r=>r.includes_organic)},rows,hours};
   },
   async 'ad-days'(p){const [a,b]=period(p);need(CHANNELS.includes(p.get('channel')),'Canal inválido.');return {days:await get('icomm_ad_daily',mine({select:'day,period_start,spend,clicks,orders,revenue',channel:'eq.'+p.get('channel'),campaign_id:'eq.'+String(p.get('campaign')||'').slice(0,200),day:['gte.'+a,'lte.'+b],order:'day.desc'}))}},
@@ -193,8 +210,8 @@ export function createCloud({url,key,domain='notifica.local',fetch=globalThis.fe
   'sheet-undo':async b=>({removed:await rpc('icomm_sheet_undo',{w:workspace(),sheet:uuid(b.id)})}),
  };
  async function service(path,{method='POST',body,busy='O serviço não respondeu. Tente de novo em instantes.'}={}){
-  const t=await token();let res;try{res=await fetch(`${url}/functions/v1/${path}`,{method,headers:{apikey:key,Authorization:'Bearer '+t,...(body===undefined?{}:{'Content-Type':'application/json'})},body:body===undefined?undefined:JSON.stringify(body)})}catch{throw new Problem(busy)}
-  const data=await res.json().catch(()=>({}));need(res.ok,String(data.error||busy).slice(0,300));return data;
+  shared.clear();const t=await token();let res;try{res=await fetch(`${url}/functions/v1/${path}`,{method,headers:{apikey:key,Authorization:'Bearer '+t,...(body===undefined?{}:{'Content-Type':'application/json'})},body:body===undefined?undefined:JSON.stringify(body)})}catch{throw new Problem(busy)}
+  const data=await res.json().catch(()=>({}));shared.clear();need(res.ok,String(data.error||busy).slice(0,300));return data;
  }
  const opens=(target,start,name)=>{need(String(target||'').startsWith(start),`O endereço de conexão não é ${name}.`);return {url:target}};
  const mercado=async action=>{const r=await service('mercadolivre/'+action,{body:{workspace_id:workspace()},busy:'A conexão com o Mercado Livre ainda não foi publicada.'});return action==='connect'?opens(r.url,'https://auth.mercadolivre.com.br/','do Mercado Livre'):r};
