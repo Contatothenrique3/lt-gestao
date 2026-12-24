@@ -194,6 +194,8 @@
 .sheet-period{margin:12px 0;max-width:520px}
 @media(max-width:1000px){.rival-fields{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:560px){.rival-fields{grid-template-columns:minmax(0,1fr)}}
+#rival-list .sales-tag{white-space:normal;max-width:100%}
+#rival-list .card+.card{margin-top:22px}
 
 .campaign{padding:18px 0;border-top:1px solid var(--line)}
 .campaign:first-of-type{border-top:0}
