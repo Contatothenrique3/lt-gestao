@@ -26,9 +26,11 @@ export function advise(row,base,active){
  const max=n(row.entry_price)||n(row.price),limit=Math.min(max,active||max),pick=n(row.entry_price)?best(limit,target,f.list,costs):asked&&asked.margin>=target-1e-9?asked:null;
  return {...out,max,limit,state:pick?'Coloque':'Não entre',pick,estimated:(pick?.price??0)>=f.until};
 }
+/** Relâmpago e oferta do dia: a conexão informa um teto que o painel recusa. Vale o preço que o Mercado Livre mostra na oferta. */
+export const isFlash=r=>['LIGHTNING','SMART_LIGHTNING','DOD'].includes(r.kind);
 /** Junta a recomendação a cada oferta e refaz a nota de lucro com a tarifa e o envio do próprio anúncio. */
-export function enrich(rows,base){
- if(!base?.listings)return rows;
+export function enrich(all,base){
+ const rows=all.map(r=>isFlash(r)&&r.entry_price?{...r,entry_price:null}:r);if(!base?.listings)return rows;
  const now=new Map();for(const r of rows)if(r.status==='started'&&n(r.price)>0)now.set(r.listing_id,Math.min(now.get(r.listing_id)??Infinity,n(r.price)));
  return rows.map(r=>{
   const active=now.get(r.listing_id)??n(r.original_price),a=advise(r,base,active);if(!a.list)return {...r,title:r.title||a.name||'',sku:r.sku||a.sku||'',advice:a};
