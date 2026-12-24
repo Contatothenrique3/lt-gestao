@@ -18,7 +18,8 @@ export function compare({rows,mine={},base}){
  if(!top.length)return null;
  const own={...(me?.data||{}),sales:mine.sales??me?.data.sales??0};
  const prices=Object.entries(types).map(([type,[name,prefix]])=>{
-  const listing=base?.listings?.find(l=>l.channel==='ML'&&l.kind!=='Premium'&&base.costs.some(c=>c.product_id===l.product_id&&c.sku.startsWith(prefix)&&!/^kit/i.test(c.description))),f=listing?facts({listing_id:listing.listing_id},base):{state:'Sem produto'};
+  // O mais caro do tamanho: o limite precisa valer para todas as estampas.
+  const cost=l=>base.costs.find(c=>c.product_id===l.product_id&&c.sku.startsWith(prefix)&&!/^kit/i.test(c.description))?.cost,listing=(base?.listings||[]).filter(l=>l.channel==='ML'&&l.kind!=='Premium'&&known(cost(l))).sort((a,b)=>n(cost(b))-n(cost(a)))[0],f=listing?facts({listing_id:listing.listing_id},base):{state:'Sem produto'};
   const price=mine.prices?.[type]??priceOf(me,type)?.price??null,first=priceOf(top[0],type)?.price??null,target=n(base?.min_margin),floor=f.list?priceFor(target,f.list,f.costs):null,match=f.list&&first?account(n(first),f.list,f.costs):null;
   const lowest=Math.min(...top.map(r=>priceOf(r,type)?.price??Infinity));
   // O menor preço dos 3 que você ainda consegue cobrir com a margem mínima.
