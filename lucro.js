@@ -42,6 +42,12 @@ export function adSpend(rows,credits,from,to){
  }
  return out;
 }
+/** Quanto ainda resta do bônus de anúncios, por plataforma. */
+export function creditLeft(rows,credits){
+ const out={};for(const c of credits)out[c.channel]=(out[c.channel]||0)+n(c.amount);
+ for(const [c,s] of Object.entries(adSpend(rows,credits,'0000','9999')))if(out[c]!==undefined)out[c]=Math.max(0,out[c]-(s.total-s.own));
+ return out;
+}
 /** Gasto em plataforma que não vendeu nada no período: sai do lucro do mesmo jeito. */
 export function idleSpend(orders,spend){const out={};for(const [c,v] of Object.entries(spend))if(v>0&&!orders.some(o=>o.channel===c&&isSale(o)&&n(o.revenue)>0))out[c]=v;return out}
 /** spend: gasto do próprio bolso no período, por plataforma, só das que não descontam o anúncio no repasse. */

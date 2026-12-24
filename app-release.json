@@ -1,5 +1,5 @@
 {
-  "version": "055b2b433577acd4",
+  "version": "ed99abc3c25a0bc2",
   "assets": [
     "/",
     "/anuncios.js",
@@ -50,6 +50,7 @@
     "/skus.css",
     "/skus.js",
     "/tema.js",
+    "/vazamentos.js",
     "/vendas.css",
     "/vendor/lucide-1.8.0.js"
   ]

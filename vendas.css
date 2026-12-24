@@ -215,3 +215,16 @@
 .rival-similar li{padding:4px 0;border-top:1px solid var(--line);font-size:14px}
 .rival-similar li span{color:var(--muted)}
 #competitors-view>*+*{margin-top:22px}
+
+/* Onde o dinheiro vaza */
+.leaks h3{margin:26px 0 10px;font-size:17px}.leak-split{margin:28px 0 14px;font-size:20px}
+.leak-top{display:grid;grid-template-columns:minmax(0,.7fr) minmax(0,1fr) minmax(0,1.3fr);gap:14px;margin-top:18px}
+.leak-top>div{padding:14px 16px;border:1px solid var(--line);border-radius:12px}.leak-top span{color:var(--muted);font-size:14px}.leak-top strong{display:flex;align-items:center;gap:8px;margin-top:4px;font:700 22px/1.3 var(--display)}.leak-top>div:first-child strong{color:var(--loss)}.leak-top .leak-name{font-size:16px}.leak-top p{margin:4px 0 0;color:var(--muted);font-size:14px}
+.leak-todo{display:grid;gap:12px;margin:0;padding-left:22px}.leak-todo p{margin:2px 0 0;color:var(--muted)}.leak-soon{margin:22px 0 0}.leak-soon p+p{margin-top:6px}
+.leak-list{margin:0;padding:0;list-style:none}.leak-row{padding:14px 0;border-top:1px solid var(--line)}.leak-row:first-child{border-top:0;padding-top:0}.leak-row p{margin:4px 0 0;color:var(--muted)}
+.leak-head{display:flex;flex-wrap:wrap;align-items:center;gap:10px}.leak-head strong{margin-left:auto;font:700 18px/1.3 var(--display)}
+.leak-cloth{height:20px;margin:10px 0 8px}.cut-samples{background-color:#b59ac4}
+.leak-key{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:14px}.leak-key span{display:inline-flex;align-items:center;gap:6px}.leak-key i{width:10px;height:10px;border-radius:50%}
+.leak-table td:first-child{min-width:230px}.leak-advice{min-width:210px}
+@media(max-width:760px){.leak-top{grid-template-columns:minmax(0,1fr)}}
+.leak-fine{padding:0 20px 14px}.leak-fine summary{min-height:44px;padding:12px 0;cursor:pointer;font-weight:600}.leak-fine .tablewrap{margin:0 -20px}

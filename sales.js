@@ -8,6 +8,7 @@ import {bars,timeline} from './graficos.js';
 import {productsView,listenProducts} from './produtos.js';
 import {mountSheets} from './planilhas.js';
 import {promoTester,mountTester} from './promocoes.js';
+import {findLeaks,leaksView,sizeLeaks} from './vazamentos.js';
 import {centralView} from './central.js';
 
 const channelNames={ML:'Mercado Livre',SHOPEE:'Shopee',TIKTOK:'TikTok Shop'};
@@ -31,7 +32,7 @@ const goTo=(id,label)=>`<button type="button" class="btn small" data-sales-tab="
 const help={
  report:[['Faturamento','Soma dos pedidos válidos, sem os cancelados, os não pagos e o valor devolvido.'],['Lucro','Venda menos taxas, envio, custo do produto, anúncios e imposto. Quando a plataforma já pagou, vale o valor do extrato.'],['Margem','De cada R$ 100 vendidos, quanto sobra.'],['Markup','De cada R$ 100 gastos com o produto, quanto volta de lucro.'],['Prejuízo','O pedido custou mais do que rendeu.'],['Abaixo do mínimo','Deu lucro, mas menos do que a margem mínima que você definiu.']],
  products:[['Carro-chefe','Os produtos que, somados, trazem 80% das suas vendas. São os que não podem faltar no estoque.'],['Lucro por peça','Quanto sobra em cada unidade vendida, depois de tudo pago.'],['Sem lucro','Nenhum pedido do produto tem custo, taxa, envio e imposto completos.']],
- audit:[['Esperado','O que a plataforma deveria pagar: venda menos taxas e envio.'],['Recebido','O que entrou no extrato da plataforma.'],['Recebido a menos','Faltou dinheiro acima da diferença que você aceita.'],['Repasse sem pedido','Houve pagamento, mas o pedido não está no sistema.'],['Conferência','Use Contestado ao abrir um chamado, Resolvido quando a plataforma pagar e Aceito quando decidir não cobrar.']],
+ audit:[['Vazou','O que faltou para cada venda deixar a margem mínima, mais as amostras e o anúncio que você pagou sem retorno.'],['Preço sugerido','O menor preço com final ,90 que deixa a margem mínima, com o custo e as taxas de hoje.'],['Esperado','O que a plataforma deveria pagar: venda menos taxas e envio.'],['Recebido','O que entrou no extrato da plataforma.'],['Recebido a menos','Faltou dinheiro acima da diferença que você aceita.'],['Repasse sem pedido','Houve pagamento, mas o pedido não está no sistema.'],['Conferência','Use Contestado ao abrir um chamado, Resolvido quando a plataforma pagar e Aceito quando decidir não cobrar.']],
  ads:[['ACOS','De cada R$ 100 vendidos pelo anúncio, quanto foi gasto nele.'],['ACOS máximo','Até onde o gasto pode ir sem a campanha dar prejuízo.'],['ROAS','Quanto voltou em vendas para cada R$ 1 investido.'],['Lucro a confirmar','A plataforma soma vendas que aconteceriam sem anúncio.'],['Melhor horário','As 3 horas seguidas com mais vendas nos últimos 60 dias. Com 14 dias de anúncios lidos, passa a valer o maior retorno por real investido.']],
  center:[['Impacto para o comprador','Mede o quanto a oferta chama atenção, sem usar custo nem taxa. Alto: 20% ou mais de desconto, ou oferta relâmpago e do dia a partir de 10%. Médio: de 10% a 20%. Baixo: menos de 10%.'],['Impacto no seu lucro','Compara o que sobra por peça hoje e na promoção. Aparece quando o custo e o imposto estão em Custos e taxas.'],['De onde vem','A plataforma informa o preço, o desconto, o prazo e quanto ela paga. A nota de impacto é calculada pelo LT Gestão.'],['Só o que oferecem','Campanhas criadas por você ficam na aba Promoções.']],
  promotions:[['Impacto alto','O cliente vê pelo menos 10% de desconto e bastam até 25% a mais de vendas para você ganhar o mesmo que hoje.'],['Impacto médio','Desconto de pelo menos 5% e até 60% a mais de vendas.'],['Impacto baixo','O desconto é pequeno ou exige vender muito mais.'],['Dá prejuízo','Cada peça vendida nessa promoção tira dinheiro do caixa.'],['Shopee e TikTok Shop','Essas plataformas não enviam os convites para o sistema. Você digita o preço pedido e vê o nível na hora, com a mesma regra.'],['Mercado Livre paga','Parte do desconto que a plataforma cobre. Não sai do seu bolso.']],
@@ -70,6 +71,13 @@ function paceCard(orders){
  return `<section class="card cardpad chart-card"><h2>Vendas ${name}</h2><p class="subtitle" id="sales-compare">O melhor foi ${top.label}, com ${brl(top.revenue)}.</p>${bars(points.map(p=>({value:p.revenue,label:p.label,strong:true,title:`${unit==='semana'?'Semana de ':''}${p.label}: ${brl(p.revenue)}, ${sales(p.orders)}${p.complete?`, lucro de ${brl(p.profit)}`:''}`})),`Vendas ${name} no período`)}<details><summary>Ver os números</summary>${table([[head],['Pedidos',1],['Vendas',1],['Lucro',1]],points.filter(p=>p.orders).map(p=>`<tr><td>${p.label}</td><td class="right">${whole(p.orders)}</td><td class="right">${brl(p.revenue)}</td><td class="right">${p.complete?signed(p.profit):'—'}</td></tr>`))}</details></section>`;
 }
 // Vem depois da tela pronta: se falhar, a tela principal continua inteira.
+let leaks=null;
+async function showLeaks(root,mine,current){
+ const put=()=>{const box=root.querySelector('#sales-leaks');if(!box||!current())return;box.innerHTML=leaks.view;sizeLeaks(box)};
+ if(leaks?.mine===mine)return put();
+ try{const view=leaksView(findLeaks(await request('sales/leaks?'+new URLSearchParams(period))));if(!current())return;leaks={mine,view};put()}
+ catch{const box=root.querySelector('#sales-leaks');if(box&&current())box.innerHTML='<div class="errorbox" role="alert"><p>Não foi possível calcular os vazamentos. Clique em Consultar para tentar de novo.</p></div>'}
+}
 async function compare(root,summary,current){
  const size=Math.round((Date.parse(period.to)-Date.parse(period.from))/86400000)+1;
  try{
@@ -123,9 +131,10 @@ function account(o){
 }
 
 function auditView({summary:s,rows}){
- if(!rows.length)return `<section class="card">${blank('Nada para auditar neste período','Escolha um período maior ou confira se as plataformas estão conectadas.',goTo('connections','Ver conexões'))}</section>`;
+ const top='<div id="sales-leaks"><p class="data-note" role="status">Calculando onde o dinheiro vaza…</p></div>';
+ if(!rows.length)return top+`<section class="card">${blank('Nada para auditar neste período','Escolha um período maior ou confira se as plataformas estão conectadas.',goTo('connections','Ver conexões'))}</section>`;
  const issues=rows.filter(r=>!['Conferido','A receber','Cancelado'].includes(r.finding)),shown=situation==='all'?rows:issues;
- return `<div class="metrics">${metric('Deveria receber',brl(s.expected),`${whole(s.compared)} pedidos com repasse`)}${metric('Recebido',brl(s.received),`${whole(s.waiting)} ainda a receber`)}${metric('Diferença',signed(s.difference),'Recebido menos esperado')}${metric('Casos em aberto',whole(s.open),`${whole(s.issues)} divergências no período`)}</div>
+ return top+`<h2 class="leak-split">Repasses das plataformas</h2><div class="metrics">${metric('Deveria receber',brl(s.expected),`${whole(s.compared)} pedidos com repasse`)}${metric('Recebido',brl(s.received),`${whole(s.waiting)} ainda a receber`)}${metric('Diferença',signed(s.difference),'Recebido menos esperado')}${metric('Casos em aberto',whole(s.open),`${whole(s.issues)} divergências no período`)}</div>
  <section class="card"><div class="cardhead"><div><h2>${situation==='all'?'Todos os pedidos':'O que precisa de verificação'}</h2><p>Pedidos conferidos não aparecem na lista de verificação.</p></div><button type="button" class="btn small" data-sales-situation="${situation==='all'?'':'all'}">${situation==='all'?'Ver só divergências':'Ver todos'}</button></div>
  ${shown.length?table([['Pedido'],['Esperado',1],['Recebido',1],['Diferença',1],['Resultado'],['Conferência']],shown.slice(0,200).map(r=>`<tr><td><b>${e(r.external_id)}</b><small>${mark(r.channel,'is-small')}${channelNames[r.channel]} · ${date(r.ordered_at||r.last_release)}</small></td><td class="right">${brl(r.expected)}${r.deduction?`<small>já sem ${brl(r.deduction)} de anúncio e afiliado</small>`:''}</td><td class="right">${brl(r.received)}</td><td class="right">${signed(r.difference)}</td><td>${tag(r.finding)}</td><td><form class="sales-review" data-channel="${r.channel}" data-external="${e(r.external_id)}"><select name="status" aria-label="Conferência do pedido ${e(r.external_id)}">${Object.entries(reviews).map(([k,v])=>`<option value="${k}" ${r.review_status===k?'selected':''}>${v}</option>`).join('')}</select><input name="note" maxlength="2000" placeholder="Anotação" aria-label="Anotação do pedido ${e(r.external_id)}" value="${e(r.review_note||'')}"><button class="btn small">Salvar</button><p class="sales-error" role="alert" hidden></p></form></td></tr>`)):blank('Nenhuma divergência','Os repasses recebidos batem com o esperado.')}${shown.length>200?`<p class="data-note sales-foot">Mostrando 200 de ${whole(shown.length)}.</p>`:''}</section>`;
 }
@@ -217,7 +226,7 @@ export function mountSales(root,toast){
  const $=q=>root.querySelector(q),content=$('#sales-content'),form=$('#sales-period'),status=$('#sales-status');
  const views={report:reportView,products:d=>productsView(d,{metric,blank,goTo}),audit:auditView,ads:adsView,promotions:promotionsView,center:d=>centralView(d,central,{metric,blank,goTo}),setup:setupView,connections:connectionsView};
  let leaving=null,failed=false;
- const paint=()=>{if(!data)return;content.innerHTML=views[tab](data);if(tab==='connections'){mountSheets($('#sales-sheets'),toast);showOlist($('#olist-card'))}if(tab==='promotions'&&promoChannel!=='ML')mountTester($('#promo-test'));if(tab==='report'&&data.orders.length){const mine=data;compare(root,data.summary,()=>data===mine)}};
+ const paint=()=>{if(!data)return;content.innerHTML=views[tab](data);if(tab==='connections'){mountSheets($('#sales-sheets'),toast);showOlist($('#olist-card'))}if(tab==='promotions'&&promoChannel!=='ML')mountTester($('#promo-test'));if(tab==='audit'){const mine=data;showLeaks(root,mine,()=>data===mine)}if(tab==='report'&&data.orders.length){const mine=data;compare(root,data.summary,()=>data===mine)}};
  listenProducts(root,()=>data.rows);
  const paintHelp=()=>{$('#sales-help dl').innerHTML=help[tab].map(([term,text])=>`<div><dt>${term}</dt><dd>${text}</dd></div>`).join('')};
  const fail=(box,text,field)=>{box.textContent=text;box.hidden=false;if(field){field.setAttribute('aria-invalid','true');field.focus()}};
