@@ -2,6 +2,7 @@
 import {mark} from './marcas.js';
 import {request,esc as e,money as brl,pct,numeric} from './api.js';
 import {tiers,account,priceFor} from './preco.js';
+import {compare,rivalsView} from './rivais.js';
 
 const names={ML:'Mercado Livre',SHOPEE:'Shopee',TIKTOK:'TikTok Shop'};
 const inside={ML:'no Mercado Livre',SHOPEE:'na Shopee',TIKTOK:'no TikTok Shop'};
@@ -39,10 +40,10 @@ const saved=value=>{try{if(value)localStorage.setItem('lt-rivals-channel',value)
 /** Uma aba por plataforma, com a quantidade de preços anotados em cada uma. */
 export const channelTabs=(rows,chosen)=>`<div class="tabs ad-channels" role="group" aria-label="Plataforma">${['ALL',...Object.keys(names)].map(c=>`<button type="button" data-rival-channel="${c}" aria-pressed="${c===chosen}" class="${c===chosen?'selected':''} tab-${c}">${c==='ALL'?'Todas':`${mark(c)}${names[c]}`} <small>(${rows.filter(r=>c==='ALL'||r.channel===c).length})</small></button>`).join('')}</div>`;
 
-export const renderCompetitors=header=>header('Concorrentes','Veja como está o seu preço e se dá para cobrir o dos outros sem perder dinheiro.')+'<div id="competitors-view"><section class="card cardpad" role="status">Buscando custos e taxas…</section></div>';
+export const renderCompetitors=header=>header('Concorrentes','Sua conta ao lado das maiores, e se dá para cobrir o preço delas sem perder dinheiro.')+'<div id="competitors-view"><section class="card cardpad" role="status">Buscando custos e taxas…</section></div>';
 
 export function mountCompetitors(root,toast,openSetup){
- let data=null,rows=[],references=[],chosen=saved(),draft={product:'',channel:'SHOPEE',competitor:'',price:'',url:'',seen_on:today()};
+ let data=null,rows=[],references=[],top=null,chosen=saved(),draft={product:'',channel:'SHOPEE',competitor:'',price:'',url:'',seen_on:today()};
  if(!names[chosen])chosen='ALL';else draft.channel=chosen;
  const $=q=>root.querySelector(q),product=id=>data.costs.find(c=>c.product_id===id);
  const find=text=>{const t=plain(text);return t?data.costs.find(c=>plain(c.sku)===t)||(list=>list.length===1?list[0]:null)(data.costs.filter(c=>plain(c.sku+' '+c.description).includes(t))):null};
@@ -61,7 +62,7 @@ export function mountCompetitors(root,toast,openSetup){
  }
  function paint(){
   const missing=data.tax===null||data.tax===undefined?'o imposto sobre a venda':data.min_margin===null||data.min_margin===undefined?'a margem mínima':'';
-  root.innerHTML=`${channelTabs(rows,chosen)}${chosen==='ALL'||chosen==='ML'?referencesView(data,references):''}${missing?`<div class="notice amber"><div><strong>Falta informar ${missing}</strong><p>Sem isso, a conta de quanto sobra fica incompleta.</p></div><button type="button" class="btn" data-rival-setup>Informar agora</button></div>`:''}
+  root.innerHTML=`${channelTabs(rows,chosen)}${chosen==='ALL'||chosen==='ML'?rivalsView(top):''}${chosen==='ALL'||chosen==='ML'?referencesView(data,references):''}${missing?`<div class="notice amber"><div><strong>Falta informar ${missing}</strong><p>Sem isso, a conta de quanto sobra fica incompleta.</p></div><button type="button" class="btn" data-rival-setup>Informar agora</button></div>`:''}
   <form id="rival-form" class="card cardpad" novalidate><h2>Anotar preço</h2><div class="formgrid rival-fields"><div class="full"><label for="rival-product">Produto</label><input id="rival-product" name="product" list="rival-products" autocomplete="off" placeholder="Digite o nome ou o SKU" value="${e(draft.product)}" required><datalist id="rival-products">${data.costs.map(c=>`<option value="${e(c.sku)}">${e(c.description)}</option>`).join('')}</datalist><p class="hint" id="rival-found">Escolha um produto da lista.</p></div>
   <div><label for="rival-channel">Plataforma</label><select id="rival-channel" name="channel">${Object.entries(names).map(([k,v])=>`<option value="${k}" ${draft.channel===k?'selected':''}>${v}</option>`).join('')}</select></div>${input('competitor','Loja concorrente','Como ela aparece na plataforma.','maxlength="120" autocomplete="off" required')}${input('price','Preço dele (R$)','O que o cliente paga, sem cupom da plataforma.','inputmode="decimal" required')}${input('url','Link do anúncio','Opcional. Começa com https://','inputmode="url" maxlength="500" autocomplete="off"')}${input('seen_on','Visto em','',`type="date" max="${today()}"`)}</div>
   <p class="sales-error" role="alert" hidden></p><div class="formactions"><button class="btn primary">Salvar preço</button></div></form><div id="rival-list">${list()}</div>`;
@@ -70,7 +71,7 @@ export function mountCompetitors(root,toast,openSetup){
  const found=()=>{const item=find(draft.product),box=$('#rival-found');box.textContent=!draft.product.trim()?'Escolha um produto da lista.':item?`${item.description}${item.cost===null?' (sem custo cadastrado)':''}`:'Continue digitando ou escolha na lista.'};
  const fail=(text,field)=>{const box=$('#rival-form .sales-error');box.textContent=text;box.hidden=!text;if(field){field.setAttribute('aria-invalid','true');field.focus()}};
  async function load(){
-  const [pricing,list]=await Promise.all([request('sales/pricing'),request('sales/competitors')]);
+  const [pricing,list,rivals]=await Promise.all([request('sales/pricing'),request('sales/competitors'),request('sales/rivals').catch(()=>null)]);top=rivals&&compare(rivals);
   data={recent:[],...pricing};rows=list.rows;references=list.references||[];
  }
  root.addEventListener('input',event=>{event.stopPropagation();const x=event.target;if(x.name in draft){draft[x.name]=x.value;x.removeAttribute('aria-invalid');if(x.name==='product')found()}});

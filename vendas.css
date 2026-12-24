@@ -238,3 +238,10 @@
 .metric-chip{position:absolute;top:14px;right:14px;background:var(--tone);color:var(--paper)}.metric:has(>.metric-chip) :is(.metric-top,.sales-metric-label){min-height:32px;padding:5px 44px 0 0}
 .tile-icon .icon{width:21px;height:21px}.leak-title{display:flex;align-items:center;gap:10px}.leak-title .icon{width:28px;height:28px;color:var(--loss)}
 @media(max-width:700px){.metric-chip{top:10px;right:10px;width:28px;height:28px}.metric-chip .icon{width:17px;height:17px}.metric:has(>.metric-chip) :is(.metric-top,.sales-metric-label){min-height:26px;padding:3px 34px 0 0}.ops-three .metric-chip{display:none}.ops-three .metric:has(>.metric-chip) .metric-top{min-height:0;padding:0}}
+
+/* Preço da promoção e comparação com o top 3 */
+.promo-price{font-size:18px;font-variant-numeric:tabular-nums}
+.rival-table tbody th{font-weight:500;text-align:left;color:var(--muted);white-space:nowrap}
+.rival-table .rival-me{background:color-mix(in srgb,var(--brand) 9%,transparent)}
+.rival-table .rival-split>*{border-top:2px solid var(--line)}
+@media(max-width:760px){.rival-table.mobile-records tbody tr{gap:12px}.rival-table .rival-split>*{border-top:0}.rival-table.mobile-records tbody th{grid-column:1/-1;padding:0;border:0;background:none;font-weight:600;color:var(--ink)}.rival-table.mobile-records td.rival-me{padding:8px 10px;border-radius:10px}}
