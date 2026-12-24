@@ -81,14 +81,14 @@ export function realProducts(rows,before,after,items,codeOf){
  }
  return rows.map(r=>{const d=delta.get(r.sku);if(!d||r.profit===null)return r;const profit=n(r.profit)+d.profit,base=n(r.complete_revenue)-d.sold;return {...r,...(d.units?{units:n(r.units)-d.units,orders:n(r.orders)-d.orders,revenue:n(r.revenue)-d.sold,complete_revenue:base}:{}),fees:n(r.fees)+d.fees,ads:n(r.ads)+d.ads,profit,margin:base>0?profit/base:null}}).filter(r=>n(r.units)>0);
 }
-/** No TikTok, anúncio e afiliado saem do repasse. Até 15% da venda é esse desconto; acima disso, continua para conferir. */
+/** No TikTok, anúncio e afiliado saem do repasse. Até 21% da venda é esse desconto; acima disso, continua para conferir. */
 export function explainAudit(rows){
  const free=r=>r.channel==='TIKTOK'&&r.finding==='Sem valor';
  return rows.map(r=>{
   // Amostra não gera repasse; quando o TikTok cobra o frete, o valor aparece negativo e já está no lucro.
   if(free(r)&&/^\d{15,}$/.test(r.external_id))return {...r,expected:r.received,difference:r.received===null?null:0,finding:'Conferido'};
   if(free(r)&&rows.some(x=>x!==r&&free(x)&&/^\d{15,}$/.test(x.external_id)&&dayOf(x)===dayOf(r)))return {...r,finding:'Cancelado'};
-  const short=-n(r.difference);if(r.channel!=='TIKTOK'||r.finding!=='Recebido a menos'||!(short<=(n(r.goods)-n(r.refunded))*.15))return r;
+  const short=-n(r.difference);if(r.channel!=='TIKTOK'||r.finding!=='Recebido a menos'||!(short<=(n(r.goods)-n(r.refunded))*.21))return r;
   return {...r,expected:r.received,difference:0,deduction:short,finding:'Conferido'};
  });
 }
