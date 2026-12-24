@@ -1,5 +1,6 @@
 // Onde o dinheiro vaza: o que faltou para cada peça vendida deixar a margem mínima, mais amostras e anúncio sem venda.
 import {esc as e,money as brl,pct} from './api.js';
+import {icon} from './icons.js';
 import {brand,mark} from './marcas.js';
 import {isSale} from './lucro.js';
 import {account,priceFor,friendly,tiers} from './preco.js';
@@ -94,7 +95,7 @@ export function leaksView(d){
  if(!d.channels.length)return '';
  const top=d.channels[0],ad=d.listings.find(g=>cents(g.leak)),todo=actions(d),soon=ahead(d),rate=[...d.channels].filter(c=>c.per100!==null).sort((a,b)=>b.per100-a.per100)[0];
  const well=g=>!cents(g.leak)&&g.now&&g.now.margin>=d.target-1e-9,bad=d.listings.filter(g=>!well(g)),fine=d.listings.filter(well),rows=list=>`<div class="tablewrap"><table class="leak-table"><thead><tr><th scope="col">Anúncio</th><th scope="col" class="right">Peças</th><th scope="col" class="right">Margem</th><th scope="col" class="right">Vazou</th><th scope="col" class="right">Último preço</th><th scope="col" class="right">Preço sugerido</th><th scope="col">O que fazer</th></tr></thead><tbody>${list.map(g=>tableRow(g,d.target)).join('')}</tbody></table></div>`;
- return `<section class="card cardpad leaks"><h2>Onde o dinheiro vaza</h2><p class="subtitle">Soma o que faltou para cada venda deixar ${pct(d.target)}, as amostras e os anúncios que você pagou sem retorno.</p>
+ return `<section class="card cardpad leaks"><h2 class="leak-title">${icon('Leak')}Onde o dinheiro vaza</h2><p class="subtitle">Soma o que faltou para cada venda deixar ${pct(d.target)}, as amostras e os anúncios que você pagou sem retorno.</p>
  <div class="leak-top"><div><span>Vazou no período</span><strong>${brl(d.total)}</strong></div><div><span>Plataforma que mais vaza</span><strong>${cents(top.leak)?`${mark(top.channel,'is-small')}${names[top.channel]}`:'Nenhuma'}</strong><p>${cents(top.leak)?brl(top.leak):''}${rate&&cents(top.leak)&&rate!==top?`. Por venda, a pior é ${names[rate.channel]}: ${brl(rate.per100)} a cada R$ 100.`:''}</p></div><div><span>Anúncio que mais vaza</span><strong class="leak-name">${ad?e(ad.title):'Nenhum'}</strong><p>${ad?`${names[ad.channel]}, ${brl(ad.leak)}${ad.ad_leak>ad.leak/2?`, sendo ${brl(ad.ad_leak)} de anúncio pago`:''}`:''}</p></div></div>
  ${todo.length?`<h3>O que fazer primeiro</h3><ol class="leak-todo">${todo.map(([,title,text])=>`<li><b>${title}</b><p>${text}</p></li>`).join('')}</ol>`:''}
  ${soon.length?`<div class="notice amber leak-soon"><div><strong>Vai ficar mais caro</strong>${soon.map(t=>`<p>${t}</p>`).join('')}</div></div>`:''}

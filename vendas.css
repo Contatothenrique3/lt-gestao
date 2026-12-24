@@ -228,3 +228,13 @@
 .leak-table td:first-child{min-width:230px}.leak-advice{min-width:210px}
 @media(max-width:760px){.leak-top{grid-template-columns:minmax(0,1fr)}}
 .leak-fine{padding:0 20px 14px}.leak-fine summary{min-height:44px;padding:12px 0;cursor:pointer;font-weight:600}.leak-fine .tablewrap{margin:0 -20px}
+
+/* Visão geral com cinco cards */
+.metrics.home-five{grid-template-columns:repeat(5,minmax(0,1fr))}.tile.is-loss strong{color:var(--loss)}
+@media(max-width:1180px){.metrics.home-five{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:700px){.metrics.home-five{grid-template-columns:repeat(2,minmax(0,1fr))}.metrics.home-five .tile:last-child{grid-column:1/-1}}
+.tile{align-content:start}
+/* Ícone no canto dos indicadores */
+.metric-chip{position:absolute;top:14px;right:14px;background:var(--tone);color:var(--paper)}.metric:has(>.metric-chip) :is(.metric-top,.sales-metric-label){min-height:32px;padding:5px 44px 0 0}
+.tile-icon .icon{width:21px;height:21px}.leak-title{display:flex;align-items:center;gap:10px}.leak-title .icon{width:28px;height:28px;color:var(--loss)}
+@media(max-width:700px){.metric-chip{top:10px;right:10px;width:28px;height:28px}.metric-chip .icon{width:17px;height:17px}.metric:has(>.metric-chip) :is(.metric-top,.sales-metric-label){min-height:26px;padding:3px 34px 0 0}.ops-three .metric-chip{display:none}.ops-three .metric:has(>.metric-chip) .metric-top{min-height:0;padding:0}}

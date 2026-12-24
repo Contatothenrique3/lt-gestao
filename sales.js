@@ -1,5 +1,5 @@
 import {request,esc as e,money as brl,pct,numeric,date} from './api.js';
-import {icon} from './icons.js';
+import {icon,badge} from './icons.js';
 import {brand,mark} from './marcas.js';
 import {ALL,pick,adSummary,joinHours} from './anuncios.js';
 import {count,clear,search as searchBox,sync} from './filtros.js';
@@ -25,7 +25,7 @@ const tag=text=>`<span class="sales-tag ${tones[text]||'warn'}">${e(text)}</span
 const signed=v=>v===null||v===undefined?'—':`<span class="${Number(v)<0?'sales-negative':''}">${brl(v)}</span>`;
 const isoDay=d=>new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo'}).format(d);
 const daysAgo=n=>isoDay(new Date(Date.now()-n*86400000));
-const metric=(label,value,hint)=>`<div class="metric"><div class="sales-metric-label">${label}</div><strong>${value}</strong><p>${hint}</p></div>`;
+const metric=(label,value,hint)=>`<div class="metric">${badge(label)}<div class="sales-metric-label">${label}</div><strong>${value}</strong><p>${hint}</p></div>`;
 const table=(head,rows)=>`<div class="tablewrap"><table><thead><tr>${head.map(([label,right])=>`<th scope="col"${right?' class="right"':''}>${label}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table></div>`;
 const blank=(title,text,action='')=>`<div class="empty"><div class="emptyicon">${icon('Inbox')}</div><h3>${title}</h3><p>${text}</p>${action}</div>`;
 const goTo=(id,label)=>`<button type="button" class="btn small" data-sales-tab="${id}">${label}</button>`;

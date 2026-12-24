@@ -15,7 +15,7 @@
 
 main{--tone-soft:color-mix(in srgb,var(--tone) 12%,var(--paper))}
 .navglyph{display:grid;place-items:center;width:30px;height:30px;margin-left:-3px;flex:none;border-radius:8px;background:color-mix(in srgb,var(--tone) 13%,var(--paper));color:var(--tone);transition:background-color .2s,color .2s,transform .3s var(--ease)}
-#navigation .navitem{gap:11px;padding-left:9px}#navigation .navitem .icon{width:17px;height:17px}#navigation .navitem:hover .icon{transform:none}#navigation .navitem:hover .navglyph{transform:scale(1.07)}
+#navigation .navitem{gap:11px;padding-left:9px}#navigation .navitem .icon{width:20px;height:20px}#navigation .navitem:hover .icon{transform:none}#navigation .navitem:hover .navglyph{transform:scale(1.07)}
 #navigation .navitem.active{background:color-mix(in srgb,var(--tone) 12%,var(--paper));color:color-mix(in srgb,var(--tone) 82%,var(--ink))}
 #navigation .navitem.active .navglyph{background:var(--tone);color:var(--paper)}#navigation .navitem.active::before{background:var(--tone)}
 .kicker{color:var(--tone)}

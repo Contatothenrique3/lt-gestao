@@ -1,6 +1,6 @@
 // Pedidos, estoque e avisos: as mesmas regras do Olist Notifica, sobre as mesmas tabelas.
 import {request,esc as e,money as brl,numeric} from './api.js';
-import {icon} from './icons.js';
+import {icon,badge} from './icons.js';
 import {mark,brandTag,codeOf} from './marcas.js';
 import {count,clear,search as searchBox,toggle,setToggle,sync} from './filtros.js';
 import {openDialog,closeDialog,enter,stagger,animate} from './motion.js';
@@ -51,7 +51,7 @@ function checked(status){
 const mercadoText=m=>{if(!m?.last_sync_at)return '';const minutes=Math.round((Date.now()-new Date(m.last_sync_at))/60000);return m.status==='connected'?`. Mercado Livre conferido ${minutes<1?'agora':minutes<60?`há ${minutes} min`:`às ${hour(m.last_sync_at)} de ${shortDay(m.last_sync_at)}`}`:'. Mercado Livre desconectado: confira em Integrações'};
 const table=(head,rows)=>`<div class="tablewrap"><table><thead><tr>${head.map(([label,right])=>`<th scope="col"${right?' class="right"':''}>${label}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table></div>`;
 const blank=(title,text)=>`<div class="empty"><div class="emptyicon">${icon('Inbox')}</div><h3>${title}</h3><p>${text}</p></div>`;
-const metric=(label,number,hint,tone='')=>`<div class="metric ${tone}"><div class="metric-top">${label}</div><strong>${number}</strong><p>${hint}</p></div>`;
+const metric=(label,number,hint,tone='')=>`<div class="metric ${tone}">${badge(label)}<div class="metric-top">${label}</div><strong>${number}</strong><p>${hint}</p></div>`;
 const shell=(id,tabs,current)=>`<div id="${id}">${tabs?`<div class="tabs" role="group" aria-label="O que mostrar">${tabs.map(([key,label])=>`<button type="button" data-ops-tab="${key}" aria-pressed="${key===current}" class="${key===current?'selected':''}">${label}</button>`).join('')}</div>`:''}<p class="ops-status" role="status">Buscando dados…</p><div class="ops-content"></div></div>`;
 
 let orderTab='send',stockTab='all',channelFilter='',stockSearch='',orderSearch='',lateOnly=false,lowOnly=false;

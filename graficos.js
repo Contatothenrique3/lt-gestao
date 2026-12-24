@@ -46,6 +46,12 @@ export function compareSeries(now,before,from,to){
  const a=total(now,from),b=total(before,start);
  return a.map((value,i)=>{const first=addDays(from,i*step),last=addDays(from,Math.min(size,(i+1)*step)-1);return {value,previous:b[i],first,last,label:shortDate(first),name:first===last?shortDate(first):`${shortDate(first)} a ${shortDate(last)}`}});
 }
+const hourOf=new Intl.DateTimeFormat('en-GB',{timeZone:'America/Sao_Paulo',hour:'2-digit',hourCycle:'h23'}),hourAt=v=>Number(hourOf.format(new Date(v)));
+/** Um dia só: soma a receita a cada 2 horas. Com o dia em andamento, para na hora atual. */
+export function hourSeries(now,before,until=null){
+ const n=until?Math.max(2,Math.floor(hourAt(until)/2)+1):12,total=orders=>{const out=Array(12).fill(0);for(const o of orders)if(isSale(o))out[Math.floor(hourAt(o.ordered_at)/2)]+=Number(o.revenue||0);return out},a=total(now),b=total(before);
+ return a.slice(0,n).map((value,i)=>({value,previous:b[i],label:`${i*2}h`,name:`${i*2}h às ${i*2+2}h`}));
+}
 // Curva suave que não passa do valor real entre dois pontos.
 function curve(p){
  if(p.length<2)return `M${p[0]?.join(' ')||'0 0'}`;

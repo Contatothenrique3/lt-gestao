@@ -1,5 +1,5 @@
 {
-  "version": "fd5577a9fee9c40c",
+  "version": "a9819cdaa5ee1423",
   "assets": [
     "/",
     "/anuncios.js",
@@ -23,6 +23,7 @@
     "/fonts/dm-sans.woff2",
     "/graficos.js",
     "/home.js",
+    "/icones.js",
     "/icons.js",
     "/jobs.js",
     "/leitor.js",
@@ -51,7 +52,6 @@
     "/skus.js",
     "/tema.js",
     "/vazamentos.js",
-    "/vendas.css",
-    "/vendor/lucide-1.8.0.js"
+    "/vendas.css"
   ]
 }
