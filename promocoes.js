@@ -31,7 +31,7 @@ export const promoTester=channel=>{state.channel=channel;return '<div id="promo-
 
 export function mountTester(root){
  let data=null;const $=q=>root.querySelector(q),channel=state.channel,of=channel==='TIKTOK'?'do TikTok Shop':'da Shopee',at=channel==='TIKTOK'?'no TikTok Shop':'na Shopee',the=channel==='TIKTOK'?'O TikTok Shop':'A Shopee';
- const costs=cost=>({cost,tax:Number(data.tax),ads:Number(data.ads||0)}),list=()=>tiers(data.fees,channel);
+ const costs=cost=>({cost,tax:Number(data.tax),ads:Number((channel==='TIKTOK'?data.tiktok??data.ads:data.ads)||0)}),list=()=>tiers(data.fees,channel);
  const signed=v=>`<span class="${v<0?'sales-negative':''}">${brl(v)}</span>`;
  const tag=l=>`<span class="sales-tag ${{Alto:'good','Dá prejuízo':'bad',Baixo:'neutral'}[l]||'warn'}">${{Alto:'Impacto alto',Médio:'Impacto médio',Baixo:'Impacto baixo'}[l]||l}</span>`;
  const more=r=>r.level==='Dá prejuízo'?'Não entre com este preço.':(r.times??0)<=1?'Você ganha por peça o mesmo que hoje, ou mais.':`Para ganhar o mesmo que hoje, venda ${Math.ceil((r.times-1)*100-1e-6)}% a mais.`;

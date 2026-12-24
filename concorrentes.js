@@ -10,7 +10,7 @@ const typed=t=>{const v=String(t??'').trim().replace(/^R\$\s*/,'');if(!v)return 
 
 /** Faixas de taxa do canal. No Mercado Livre a tarifa muda por anúncio: usa a média cobrada nos seus pedidos. */
 export const feesFor=(data,channel)=>channel==='ML'?(Number(data.ml?.fee)>0?[{min:0,commission:Number(data.ml.fee),fixed:0,share:1,program:0,cap:Infinity}]:[]):tiers(data.fees,channel);
-export const costsFor=(data,channel,cost)=>({cost,shipping:channel==='ML'?Number(data.ml?.shipping||0):0,tax:Number(data.tax??0),ads:Number(data.ads||0)});
+export const costsFor=(data,channel,cost)=>({cost,shipping:channel==='ML'?Number(data.ml?.shipping||0):0,tax:Number(data.tax??0),ads:Number((channel==='TIKTOK'?data.tiktok??data.ads:data.ads)||0)});
 /** O que acontece se você vender pelo mesmo preço do concorrente. */
 export function cover(data,channel,cost,price){
  const list=feesFor(data,channel);if(cost===null||cost===undefined)return {state:'Sem custo'};if(!list.length)return {state:'Sem taxa'};
