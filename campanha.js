@@ -91,7 +91,7 @@ export function diagnose(c,d){
  // O plano segue a ordem do vídeo: primeiro o que derruba a posição, por último o dinheiro.
  const plan=[],step=(id,state,info={})=>plan.push({id,state,...info}),rank=!t||t.lost_rank!=='good',match=rival?.state==='Dá para igualar',matched=match?afterAd(rival.match,expected):null,cover=match&&(matched===null||matched>=rival.first*LEAST);
  // Preço menor deixa menos espaço para o anúncio: o limite do ROAS é refeito com o menor preço sugerido neste plano.
- const lower=[...offers.map(o=>o.advice.pick),...(cover&&rank?[rival.match]:[])].filter(a=>n(a.profit)>0&&a.price<u.price).sort((a,b)=>a.margin-b.margin)[0],after=lower?{price:lower.price,advice:roasAdvice(target,real,{all:[lower],price:lower.price,profit:lower.profit,margin:lower.margin,zero:1/lower.margin})}:null;
+ const lower=[...offers.map(o=>o.advice.pick),...(cover&&rank?[rival.match]:[])].filter(a=>n(a.profit)>0&&n(a.profit)/a.price<u.margin-1e-9).map(a=>({...a,margin:n(a.profit)/a.price})).sort((a,b)=>a.margin-b.margin)[0],after=lower?{price:lower.price,advice:roasAdvice(target,real,{all:[lower],price:lower.price,profit:lower.profit,margin:lower.margin,zero:1/lower.margin})}:null;
  step('estoque',empty.length?'fazer':'conferir',{empty});
  step('promocao',dearer.length||offers.length||(bare.length&&live.length)?'fazer':live.length?'ok':'conferir',{offers,live,dearer,bare});
  step('preco',cover&&rank?'fazer':match&&!cover?'nao':rival?.state==='Mais barato'?'ok':'conferir',{rival,unit:u,left:matched});
