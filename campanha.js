@@ -22,7 +22,7 @@ const ads=rows=>{const spend=sum(rows,'spend'),revenue=sum(rows,'revenue');retur
 export function unit(listings,{base,promos=[]}){
  const out=[];let missing=0;
  for(const l of listings||[]){
-  const f=facts({listing_id:l.id},base),live=promos.filter(p=>p.listing_id===l.id&&p.status==='started').map(p=>n(p.price)).filter(v=>v>0),price=Math.min(...live,n(l.price)||Infinity);
+  const f=facts({listing_id:l.id},base),live=promos.filter(p=>p.listing_id===l.id&&p.status==='started').map(p=>n(p.price)).filter(v=>v>0),price=Math.min(...live,n(l.price)||n(l.full)||Infinity);
   const a=f.list&&Number.isFinite(price)?account(price,f.list,{...f.costs,ads:0}):null;if(!a){missing++;continue}
   out.push({id:l.id,name:f.name,sku:f.sku,...a});
  }

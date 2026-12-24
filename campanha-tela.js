@@ -70,10 +70,10 @@ function campaign(r,today,open){
  <h3>Proteção do lucro</h3>${guard(r)}${history(r,true)}${form(r,today)}`,open,'card');
 }
 export function recoveryView(list,today){
- if(!list.length)return '';
+ if(!list.length)return '<section class="card"><div class="empty"><h3>Nenhuma campanha do Mercado Livre</h3><p>As campanhas aparecem aqui depois da próxima busca.</p></div></section>';
  const live=list.filter(r=>r.active),off=list.filter(r=>!r.active),first=live.find(r=>['bad','warn'].includes(r.level)),blind=live.length&&live.every(r=>!r.shares);
  const what=first?.next?plan[first.next.id]({...first.next,today}):null;
- return `<section id="recovery"><div class="central-bar"><h2>Recuperar campanhas</h2></div>
+ return `<section id="recovery">
  ${blind?'<div class="notice amber"><div><strong>Os 3 parâmetros ainda não chegaram</strong><p>Eles aparecem depois da próxima busca no Mercado Livre.</p></div></div>':''}
  ${first?`<section class="card cardpad rec-first"><p class="rec-kicker">Comece por aqui</p><h3>${e(first.campaign.name)}</h3><div class="rec-text">${what?`<b>${what[0]}.</b> ${what[1]}`:first.learning?`Espere até ${day(first.learning.until)}. A campanha ainda está em aprendizagem.`:'Abra a campanha e confira os passos do plano.'}</div></section>`:live.length&&!blind?'<section class="card cardpad rec-first"><h3>Nenhuma campanha precisa de ajuda agora</h3></section>':''}
  ${live.map((r,i)=>campaign(r,today,i===0)).join('')}${off.map(r=>campaign(r,today,false)).join('')}
@@ -81,8 +81,8 @@ export function recoveryView(list,today){
 }
 /** Junta o que o servidor mandou com o preço recomendado de cada promoção e a comparação com os concorrentes. */
 export const prepare=d=>{let rivals=null;try{rivals=d.rivals?compare(d.rivals):null}catch{/* sem retrato de concorrentes */}return {...d,promos:enrich(d.promos||[],d.base),rivals}};
-export async function mountRecovery(box,toast,current){
- let d=null;
+export function mountRecovery(box,toast,current,first){
+ let d=prepare(first);
  const paint=()=>{box.innerHTML=recoveryView(recover(d),d.today)},load=async()=>{const r=prepare(await request('sales/recovery'));if(!current()||!box.isConnected)return;d=r;paint()};
  // A caixa cuida dos próprios cliques e formulários; a tela de fora não precisa saber deles.
  box.addEventListener('input',event=>event.stopPropagation());
@@ -97,5 +97,5 @@ export async function mountRecovery(box,toast,current){
   try{await request('sales/ad-action',{campaign_id:f.dataset.campaign,step:f.elements.step.value,done_on:f.elements.done_on.value,note:f.elements.note.value});toast(`Guardado. O resultado aparece a partir de ${day(shift(f.elements.done_on.value,8))}.`);await load()}
   catch(error){fail(error.message);button.disabled=false}
  });
- try{await load()}catch(error){if(current()&&box.isConnected)box.innerHTML=/não foi ativada/.test(error.message)?'':`<div class="errorbox" role="alert"><p>Não foi possível montar o plano das campanhas: ${e(error.message)}</p></div>`}
+ paint();
 }

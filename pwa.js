@@ -122,7 +122,7 @@ document.querySelector('#apply-update').addEventListener('click',()=>{
 document.addEventListener('input',event=>{const form=event.target.closest('#main form,#modal form');if(form&&event.target.id!=='search')form.dataset.dirty='true'});
 function offerUpdate(){if(registration?.waiting)update.hidden=false}
 // Aviso tocado no celular: abre a área certa. Os endereços antigos (?tab=) continuam valendo.
-const tabRoutes={vendas:'orders',pedidos:'orders',estoque:'stock',ajustes:'alerts',anuncios:'ads'};
+const tabRoutes={vendas:'orders',pedidos:'orders',estoque:'stock',ajustes:'alerts',anuncios:'ads',recuperar:'ads'};
 const goTab=url=>{const area=new URL(url,location.href).searchParams.get('tab'),route=tabRoutes[area];if(route)window.dispatchEvent(new CustomEvent('icomm:navigate',{detail:{route,area}}))};
 navigator.serviceWorker?.addEventListener('message',event=>{if(event.data?.type==='navigate')goTab(event.data.url)});
 if('serviceWorker'in navigator&&window.isSecureContext){
