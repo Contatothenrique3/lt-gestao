@@ -2,7 +2,8 @@
 import {mark} from './marcas.js';
 import {esc as e,money as brl,pct} from './api.js';
 import {enrich} from './preco-promo.js';
-import {pickCell,floorCell,leftCell} from './promo-celulas.js';
+import {offerFold} from './promo-grupos.js';
+import {fold} from './recolher.js';
 
 const names={ML:'Mercado Livre',SHOPEE:'Shopee',TIKTOK:'TikTok Shop'},of={ML:'do Mercado Livre',SHOPEE:'da Shopee',TIKTOK:'do TikTok Shop'};
 const kinds={DEAL:'Campanha do Mercado Livre',MARKETPLACE_CAMPAIGN:'O Mercado Livre paga parte',DOD:'Oferta do dia',LIGHTNING:'Oferta relâmpago',SMART_LIGHTNING:'Relâmpago, o Mercado Livre paga parte',PRE_NEGOTIATED:'Desconto combinado',SMART:'O Mercado Livre paga parte',PRICE_MATCHING:'Preço competitivo, o Mercado Livre paga parte',PRICE_MATCHING_MELI_ALL:'O Mercado Livre paga tudo',UNHEALTHY_STOCK:'Liquidação do Full'};
@@ -31,21 +32,20 @@ function groups(rows){
  return [...found.values()].sort((a,b)=>!a.open.length-!b.open.length||until(a)-until(b));
 }
 const earliest=(rows,key)=>rows.map(r=>r[key]).filter(Boolean).sort()[0],latest=(rows,key)=>rows.map(r=>r[key]).filter(Boolean).sort().at(-1);
-function offer(g,high){
+function offer(g,high,open){
  const all=[...g.open,...g.joined],start=earliest(all,'starts_at'),end=latest(all,'ends_at'),deadline=earliest(g.open,'deadline_at'),helps=all.some(r=>Number(r.platform_amount)>0);
  const rows=g.open.filter(r=>!high||score(r)==='Alto').sort((a,b)=>ranks.indexOf(score(a))-ranks.indexOf(score(b))||entry(b).discount-entry(a).discount);
  if(high&&!rows.length)return '';
  const when=start&&end?`Vale de ${day(start)} a ${day(end)}.`:end?`Vale até ${day(end)}.`:'';
- return `<section class="card" data-offer="${e(g.id)}"><div class="cardhead"><div><h2>${e(g.name)}</h2><p>${e(kinds[g.kind]||'Promoção')}. ${when}</p></div>${g.open.length?`<span class="sales-tag good">${many(g.open.length,'produto convidado','produtos convidados')}</span>`:'<span class="sales-tag neutral">Você já participa</span>'}</div>
- <dl class="promo-compare central-facts">${deadline?`<div><dt>Entrar até</dt><dd>${moment(deadline)}</dd><dd class="campaign-small">${left(deadline)}</dd></div>`:''}<div><dt>O Mercado Livre paga parte?</dt><dd>${helps?'Sim':'Não'}</dd></div>${g.joined.length?`<div><dt>Já participando</dt><dd>${many(g.joined.length,'produto','produtos')}</dd></div>`:''}</dl>
- ${rows.length?`<div class="tablewrap"><table><thead><tr><th scope="col">Produto</th><th scope="col">Preço para colocar</th><th scope="col" class="right">Nunca abaixo de</th><th scope="col" class="right">Sobra por peça</th>${helps?'<th scope="col" class="right">Mercado Livre paga</th>':''}<th scope="col">Impacto para o comprador</th></tr></thead><tbody>${rows.slice(0,200).map(r=>`<tr><td><b>${e(r.title||r.listing_id)}</b><small>${e(r.sku||r.listing_id)}${r.advice?.kind?`, ${e(r.advice.kind)}`:''}${Number(r.units)?`, ${many(r.units,'vendida','vendidas')} em 30 dias`:''}</small></td><td>${pickCell(r)}${r.stock_min?`<small>mínimo de ${many(r.stock_min,'peça','peças')}</small>`:''}</td><td class="right">${floorCell(r)}</td><td class="right">${leftCell(r)}</td>${helps?`<td class="right">${brl(r.platform_amount)}</td>`:''}<td>${tag(score(r))}<small>o comprador vê ${pct(entry(r).discount)} de desconto</small></td></tr>`).join('')}</tbody></table></div>${rows.length>200?`<p class="data-note sales-foot">Mostrando 200 de ${whole(rows.length)}.</p>`:''}`:''}</section>`;
+ const plain=t=>t.replace(/\.$/,'');
+ return offerFold({id:g.id,name:g.name,rows:rows.length?rows:g.joined,when:[e(kinds[g.kind]||'Promoção'),plain(when),deadline?`<b>${left(deadline)} para entrar</b>`:''].filter(Boolean).join(' · '),info:[deadline&&['Entrar até',moment(deadline)],['O Mercado Livre paga parte?',helps?'Sim':'Não'],g.joined.length&&['Já participando',many(g.joined.length,'produto','produtos')]].filter(Boolean)},open);
 }
 function campaign(c){
  const shown=c.platform_min===null||c.platform_min===undefined?null:1-(1-Number(c.seller_discount||0))*(1-Number(c.platform_min)),level=c.kind==='price'&&c.eligible!==false&&shown!==null?appeal({discount:shown,kind:''}):null;
  const [tone,label]=c.eligible===false?['bad','Sua loja não pode']:c.kind==='content'?['neutral','Convite de conteúdo']:c.eligible?['good','Sua loja pode participar']:['warn','Não conferido'];
- return {level,html:`<section class="card cardpad"><div class="campaign-head"><div><h2>${e(c.name)}</h2><p class="subtitle">${c.event?`${e(c.event)}. `:''}${c.sale_start?`Vale de ${day(c.sale_start)} a ${day(c.sale_end)}.`:''}</p></div><span>${level?tag(level)+' ':''}<span class="sales-tag ${tone}">${label}</span></span></div>
+ return {level,html:fold('central-'+c.campaign_id,`<span class="fold-main"><b>${e(c.name)}</b><small>${c.sale_start?`Vale de ${day(c.sale_start)} a ${day(c.sale_end)}`:e(c.event||'')}${c.register_until?` · <b>${left(c.register_until)} para entrar</b>`:''}</small></span><span class="fold-tags">${level?tag(level)+' ':''}<span class="sales-tag ${tone}">${label}</span></span>`,`
  ${c.register_until||shown!==null||(c.seller_discount!==null&&c.seller_discount!==undefined)?`<dl class="promo-compare">${c.register_until?`<div><dt>Entrar até</dt><dd>${moment(c.register_until)}</dd><dd class="campaign-small">${left(c.register_until)}</dd></div>`:''}${c.seller_discount!==null&&c.seller_discount!==undefined?`<div><dt>Você baixa</dt><dd>${Number(c.seller_discount)>0?`${percent(c.seller_discount)} ou mais`:'Nada'}</dd></div>`:''}${shown===null?'':`<div><dt>A plataforma paga</dt><dd>cupom de ${percent(c.platform_min)}${Number(c.platform_max)>Number(c.platform_min)?` a ${percent(c.platform_max)}`:''}</dd></div><div><dt>O comprador vê</dt><dd>${percent(shown)} ou mais</dd></div>`}</dl>`:''}
- ${c.eligibility?`<p><b>${c.eligible===false?'Por que não':'Condição'}:</b> ${e(c.eligibility)}</p>`:''}${c.asks?`<p><b>O que pede:</b> ${e(c.asks)}</p>`:''}${c.gives?`<p><b>O que você ganha:</b> ${e(c.gives)}</p>`:''}${c.url?`<p><a href="${e(c.url)}" target="_blank" rel="noopener noreferrer">Abrir na Central ${of[c.channel]}</a></p>`:''}</section>`};
+ ${c.eligibility?`<p><b>${c.eligible===false?'Por que não':'Condição'}:</b> ${e(c.eligibility)}</p>`:''}${c.asks?`<p><b>O que pede:</b> ${e(c.asks)}</p>`:''}${c.gives?`<p><b>O que você ganha:</b> ${e(c.gives)}</p>`:''}${c.url?`<p><a href="${e(c.url)}" target="_blank" rel="noopener noreferrer">Abrir na Central ${of[c.channel]}</a></p>`:''}`,false,'card')};
 }
 
 export function centralView({rows,campaigns,base},state,{metric,blank,goTo}){
@@ -56,7 +56,7 @@ export function centralView({rows,campaigns,base},state,{metric,blank,goTo}){
  if(channel==='ML'){
   const open=offers.filter(r=>r.status==='candidate'),high=open.filter(r=>score(r)==='Alto'),list=groups(offers),next=earliest(open,'deadline_at');
   if(!offers.length)return `${tabs}<section class="card">${blank('Nenhuma oferta do Mercado Livre agora','Quando a plataforma convidar seus produtos, as promoções aparecem aqui.',goTo('connections','Ver conexões'))}</section>`;
-  return `${tabs}<div class="metrics">${metric('Promoções oferecidas',whole(total.ML),'Criadas pelo Mercado Livre')}${metric('Convites',whole(open.length),'Um por anúncio em cada promoção')}${metric('Impacto alto',whole(high.length),'Para o comprador, sem contar custo')}${metric('Próximo prazo',next?day(next):'—',next?left(next):'Nenhum prazo informado')}</div>${filter(high.length)}${list.map(g=>offer(g,state.high)).join('')}`;
+  return `${tabs}<div class="metrics">${metric('Promoções oferecidas',whole(total.ML),'Criadas pelo Mercado Livre')}${metric('Convites',whole(open.length),'Um por anúncio em cada promoção')}${metric('Impacto alto',whole(high.length),'Para o comprador, sem contar custo')}${metric('Próximo prazo',next?day(next):'—',next?left(next):'Nenhum prazo informado')}</div>${filter(high.length)}${list.map((g,i)=>offer(g,state.high,i===0)).join('')}`;
  }
  if(!mine.length)return `${tabs}<section class="card">${blank(`Nenhuma promoção ${of[channel]} por aqui`,`A conexão com ${channel==='SHOPEE'?'a Shopee':'o TikTok Shop'} ainda não está pronta. Por enquanto, veja os convites na Central ${of[channel]}.`,goTo('promotions','Testar uma promoção'))}</section>`;
  const cards=mine.map(c=>({c,...campaign(c)})).sort((a,b)=>(a.c.eligible===false)-(b.c.eligible===false)||(a.level?ranks.indexOf(a.level):9)-(b.level?ranks.indexOf(b.level):9)),high=cards.filter(x=>x.level==='Alto').length,seen=latest(mine,'seen_at');

@@ -1,6 +1,7 @@
 // Onde o dinheiro vaza: o que faltou para cada peça vendida deixar a margem mínima, mais amostras e anúncio sem venda.
 import {esc as e,money as brl,pct} from './api.js';
 import {icon} from './icons.js';
+import {fold,item,list,facts} from './recolher.js';
 import {brand,mark} from './marcas.js';
 import {isSale} from './lucro.js';
 import {exact,total as sum} from './dinheiro.js';
@@ -85,23 +86,24 @@ export function ahead(d){
 const parts=[['cost','Produto'],['fees','Taxas'],['shipping','Envio'],['tax','Imposto'],['ads','Anúncios'],['samples','Amostras'],['profit','Sobra']];
 function platform(c,first){
  const why=[['samples','amostras'],['ad_leak','anúncio'],['price','venda com margem baixa']].filter(([k])=>cents(c[k])).sort((a,b)=>c[b[0]]-c[a[0]]),shown=parts.filter(([k])=>c[k]>.004);
- return `<li class="leak-row"><div class="leak-head"><b>${brand(c.channel)}</b>${first?'<span class="sales-tag bad">Vaza mais</span>':''}<strong class="${cents(c.leak)?'sales-negative':''}">${brl(c.leak)}</strong></div>
- <p>${why.length?why.map(([k,label])=>`${brl(c[k])} em ${label}`).join(' · '):'Nenhum vazamento no período.'}</p>
- ${c.revenue?`<div class="cloth leak-cloth" aria-hidden="true">${shown.map(([k])=>`<i class="cut cut-${k}" data-grow="${(c[k]/c.revenue).toFixed(5)}"></i>`).join('')}</div><p class="leak-key">De cada R$ 100 vendidos: ${shown.map(([k,label])=>`<span><i class="cut-${k}"></i>${k==='fees'&&c.channel==='TIKTOK'?'Taxas, anúncio e afiliado':label} ${brl(c[k]/c.revenue*100)}</span>`).join('')}${c.profit<0?`<span class="sales-negative">Falta ${brl(-c.profit/c.revenue*100)}</span>`:''}</p>`:''}</li>`;
+ return fold('vaza-'+c.channel,`<span class="fold-main"><b>${brand(c.channel)}</b></span><span class="fold-tags">${first?'<span class="sales-tag bad">Vaza mais</span>':''}<b class="${cents(c.leak)?'sales-negative':''}">${brl(c.leak)}</b></span>`,`<p>${why.length?why.map(([k,label])=>`${brl(c[k])} em ${label}`).join(' · '):'Nenhum vazamento no período.'}</p>
+ ${c.revenue?`<div class="cloth leak-cloth" aria-hidden="true">${shown.map(([k])=>`<i class="cut cut-${k}" data-grow="${(c[k]/c.revenue).toFixed(5)}"></i>`).join('')}</div><p class="leak-key">De cada R$ 100 vendidos: ${shown.map(([k,label])=>`<span><i class="cut-${k}"></i>${k==='fees'&&c.channel==='TIKTOK'?'Taxas, anúncio e afiliado':label} ${brl(c[k]/c.revenue*100)}</span>`).join('')}${c.profit<0?`<span class="sales-negative">Falta ${brl(-c.profit/c.revenue*100)}</span>`:''}</p>`:''}`);
 }
-function tableRow(g,target){
- const good=g.now&&g.now.margin>=target-1e-9;return `<tr><td><b>${e(g.title||g.sku||'Sem identificação')}</b><small>${mark(g.channel,'is-small')}${names[g.channel]}${g.listing?` · ${e(g.listing)}`:''}</small></td><td class="right">${g.units}</td><td class="right">${pct(g.margin)}</td><td class="right ${cents(g.leak)?'sales-negative':''}">${brl(g.leak)}</td><td class="right">${brl(g.last)}</td><td class="right">${!g.suggested?'—':good?`<b>${brl(g.last)}</b><small>mínimo ${brl(g.suggested)}</small>`:`<b>${brl(g.suggested)}</b>`}</td><td class="leak-advice">${advice(g,target)}</td></tr>`
+function listing(g,target){
+ const good=g.now&&g.now.margin>=target-1e-9,name=e((g.title||g.sku||'Sem identificação').replace(/ com 2 fronhas/i,''));
+ return item({title:name,sub:`${mark(g.channel,'is-small')}${names[g.channel]} · ${g.units} ${g.units===1?'peça':'peças'}`,value:!g.suggested?'<span class="sales-tag warn">Falta dado</span>':good?`<b class="promo-price">${brl(g.last)}</b>`:`<b class="promo-price">${brl(g.suggested)}</b>`,note:cents(g.leak)?`<span class="sales-negative">vazou ${brl(g.leak)}</span>`:good?'pode manter':'preço sugerido',
+  sheet:`<p class="sheet-pick">${advice(g,target)}</p>${facts([['Plataforma',names[g.channel]],['Peças vendidas',String(g.units)],['Margem no período',pct(g.margin)],['Vazou',brl(g.leak)],['Último preço',brl(g.last)],g.suggested&&['Preço sugerido',`<b>${brl(g.suggested)}</b>`],g.listing&&['Anúncio',e(g.listing)]])}`});
 }
 export function leaksView(d){
  if(!d.channels.length)return '';
  const top=d.channels[0],ad=d.listings.find(g=>cents(g.leak)),todo=actions(d),soon=ahead(d),rate=[...d.channels].filter(c=>c.per100!==null).sort((a,b)=>b.per100-a.per100)[0];
- const well=g=>!cents(g.leak)&&g.now&&g.now.margin>=d.target-1e-9,bad=d.listings.filter(g=>!well(g)),fine=d.listings.filter(well),rows=list=>`<div class="tablewrap"><table class="leak-table"><thead><tr><th scope="col">Anúncio</th><th scope="col" class="right">Peças</th><th scope="col" class="right">Margem</th><th scope="col" class="right">Vazou</th><th scope="col" class="right">Último preço</th><th scope="col" class="right">Preço sugerido</th><th scope="col">O que fazer</th></tr></thead><tbody>${list.map(g=>tableRow(g,d.target)).join('')}</tbody></table></div>`;
+ const well=g=>!cents(g.leak)&&g.now&&g.now.margin>=d.target-1e-9,bad=d.listings.filter(g=>!well(g)),fine=d.listings.filter(well),rows=found=>list(found.map(g=>listing(g,d.target)),5,'anúncios'),step=([,title,text])=>`<li><b>${title}</b><p>${text}</p></li>`;
  return `<section class="card cardpad leaks"><h2 class="leak-title">${icon('Leak')}Onde o dinheiro vaza</h2><p class="subtitle">Soma o que faltou para cada venda deixar ${pct(d.target)}, as amostras e os anúncios que você pagou sem retorno.</p>
  <div class="leak-top"><div><span>Vazou no período</span><strong>${brl(d.total)}</strong></div><div><span>Plataforma que mais vaza</span><strong>${cents(top.leak)?`${mark(top.channel,'is-small')}${names[top.channel]}`:'Nenhuma'}</strong><p>${cents(top.leak)?brl(top.leak):''}${rate&&cents(top.leak)&&rate!==top?`. Por venda, a pior é ${names[rate.channel]}: ${brl(rate.per100)} a cada R$ 100.`:''}</p></div><div><span>Anúncio que mais vaza</span><strong class="leak-name">${ad?e(ad.title):'Nenhum'}</strong><p>${ad?`${names[ad.channel]}, ${brl(ad.leak)}${ad.ad_leak>ad.leak/2?`, sendo ${brl(ad.ad_leak)} de anúncio pago`:''}`:''}</p></div></div>
- ${todo.length?`<h3>O que fazer primeiro</h3><ol class="leak-todo">${todo.map(([,title,text])=>`<li><b>${title}</b><p>${text}</p></li>`).join('')}</ol>`:''}
+ ${todo.length?`<h3>O que fazer primeiro</h3><ol class="leak-todo">${todo.slice(0,2).map(step).join('')}</ol>${todo.length>2?`<details class="fold fold-more"><summary>Ver mais ${todo.length-2}</summary><ol class="leak-todo" start="3">${todo.slice(2).map(step).join('')}</ol></details>`:''}`:''}
  ${soon.length?`<div class="notice amber leak-soon"><div><strong>Vai ficar mais caro</strong>${soon.map(t=>`<p>${t}</p>`).join('')}</div></div>`:''}
- <h3>Por plataforma</h3><ul class="leak-list">${d.channels.map((c,i)=>platform(c,i===0&&cents(c.leak))).join('')}</ul></section>
- <section class="card"><div class="cardhead"><div><h2>Anúncios e preço sugerido</h2><p>O preço sugerido deixa ${pct(d.target)} com as taxas de hoje.${d.listings.some(g=>g.channel==='TIKTOK')?' No TikTok, já conta anúncio e afiliado.':''}${d.listings.some(g=>g.channel==='SHOPEE')?' Na Shopee, não conta anúncio.':''} Nenhum preço muda sozinho.</p></div></div>
+ <h3>Por plataforma</h3>${d.channels.map((c,i)=>platform(c,i===0&&cents(c.leak))).join('')}</section>
+ <section class="card"><div class="cardhead"><div><h2>Anúncios e preço sugerido</h2><p>Toque para ver o que fazer. O preço deixa ${pct(d.target)}${d.listings.some(g=>g.channel==='TIKTOK')?', já com anúncio e afiliado no TikTok':''}${d.listings.some(g=>g.channel==='SHOPEE')?' e sem o anúncio da Shopee':''}.</p></div></div>
  ${bad.length?rows(bad):'<p class="data-note sales-foot">Todos os anúncios vendidos estão deixando a margem mínima.</p>'}${fine.length?`<details class="leak-fine"><summary>Ver ${fine.length} ${fine.length===1?'anúncio que está':'anúncios que estão'} bem</summary>${rows(fine)}</details>`:''}</section>`;
 }
 export function sizeLeaks(box){for(const p of box.querySelectorAll('[data-grow]'))p.style.flexGrow=p.dataset.grow}

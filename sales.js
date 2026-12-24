@@ -10,7 +10,8 @@ import {mountSheets} from './planilhas.js';
 import {promoTester,mountTester} from './promocoes.js';
 import {enrich} from './preco-promo.js';
 import {mix,ticketView} from './ticket.js';
-import {pickCell,floorCell,leftCell} from './promo-celulas.js';
+import {fold,item,list,facts} from './recolher.js';
+import {offerFold} from './promo-grupos.js';
 import {historyView} from './historico.js';
 import {findLeaks,leaksView,sizeLeaks} from './vazamentos.js';
 import {centralView} from './central.js';
@@ -111,10 +112,10 @@ function reportView({summary:s,orders,basis}){
  const pending=s.orders-s.complete;
  return `<div class="metrics">${metric('Faturamento',brl(s.revenue),`${whole(s.orders)} ${s.orders===1?'pedido':'pedidos'}${s.units?`, ${whole(s.units)} ${s.units===1?'produto':'produtos'}`:''}`)}${metric('Lucro',signed(s.profit),`Calculado em ${whole(s.complete)} de ${whole(s.orders)} pedidos`)}${metric('Margem sobre a venda',pct(s.margin),'Quanto sobra de cada real vendido')}${metric('Markup sobre o custo',pct(s.markup),'Lucro comparado ao custo do produto')}</div>
  ${pending?`<div class="notice sales-notice"><span>${icon('CircleAlert')}</span><div><strong>${whole(pending)} ${pending===1?'pedido ficou':'pedidos ficaram'} fora do lucro</strong><p>${Object.keys(s.situations).filter(k=>fixes[k]).map(k=>`${e(k)}: ${fixes[k]}`).join(' ')}</p>${Object.keys(s.situations).some(k=>/Custos e taxas/.test(fixes[k]||''))?goTo('setup','Corrigir em Custos e taxas'):''}</div></div>`:''}
- ${paceCard(orders)}
- <section class="card"><div class="cardhead"><div><h2>Resultado por canal</h2><p>Custos e lucro somam só os pedidos com todos os dados.${basisText(basis,s,orders)}</p></div></div>${table([['Canal'],['Pedidos',1],['Faturamento',1],['Taxas',1],['Envio',1],['Custo',1],['Imposto',1],['Anúncios',1],['Lucro',1],['Margem',1]],s.channels.map(c=>`<tr><td><b>${brand(c.channel)}</b></td><td class="right">${whole(c.complete)} de ${whole(c.orders)}<small>${whole(c.units)} ${c.units===1?'produto':'produtos'}</small></td><td class="right">${brl(c.revenue)}</td><td class="right">${brl(c.fees)}</td><td class="right">${brl(c.shipping)}</td><td class="right">${brl(c.cost)}</td><td class="right">${brl(c.tax)}</td><td class="right">${brl(c.ads)}</td><td class="right"><b>${signed(c.profit)}</b></td><td class="right">${pct(c.margin)}</td></tr>`))}</section>
+ <div class="side-by-side">${paceCard(orders)}
+ <section class="card"><div class="cardhead"><div><h2>Resultado por canal</h2><p>Toque para ver taxas, envio e custos.</p></div></div>${s.channels.map(c=>fold('canal-'+c.channel,`<span class="fold-main"><b>${brand(c.channel)}</b></span><span class="fold-nums"><span><small>Faturamento</small><b>${brl(c.revenue)}</b></span><span><small>Lucro</small><b>${signed(c.profit)}</b></span><span><small>Margem</small><b>${pct(c.margin)}</b></span></span>`,facts([['Pedidos',c.complete===c.orders?whole(c.orders):`${whole(c.complete)} de ${whole(c.orders)} no lucro`],['Produtos',whole(c.units)],['Taxas',brl(c.fees)],['Envio',brl(c.shipping)],['Custo',brl(c.cost)],['Imposto',brl(c.tax)],['Anúncios',brl(c.ads)]]))).join('')}<details class="fold fold-more fold-note"><summary>Como esta conta é feita</summary><p>Custos e lucro somam só os pedidos com todos os dados.${basisText(basis,s,orders)}</p></details></section></div>
  <div id="sales-mix"></div>
- <section class="card"><div class="cardhead"><div><h2>Pedidos</h2><p>Abra um pedido para ver a conta completa.</p></div><button type="button" class="btn small" data-sales-export>${icon('Download')}<span>Baixar planilha</span></button></div>
+ <section class="card"><div class="cardhead"><div><h2>Pedidos</h2><p>Toque em um pedido para ver a conta completa.</p></div><button type="button" class="btn small" data-sales-export>${icon('Download')}<span>Baixar planilha</span></button></div>
  <div class="toolbar in-card" id="sales-bar">${searchBox('sales-search','Buscar pedido, produto ou SKU',e(search))}<select id="sales-sort" aria-label="Ordenar pedidos">${Object.entries(sorts).map(([k,[label]])=>`<option value="${k}" ${sort===k?'selected':''}>${label}</option>`).join('')}</select>${count(selectOrders(orders).length,'pedido','pedidos',Boolean(search.trim()||situation))}${clear(Boolean(search.trim()||situation))}</div>
  <div class="sales-filters" role="group" aria-label="Filtrar por situação"><button type="button" class="btn small ${situation?'':'primary'}" aria-pressed="${!situation}" data-sales-situation="">Todos (${orders.length})</button>${Object.entries(s.situations).sort((a,b)=>b[1]-a[1]).map(([k,n])=>`<button type="button" class="btn small ${situation===k?'primary':''}" aria-pressed="${situation===k}" data-sales-situation="${e(k)}">${e(k)} (${n})</button>`).join('')}</div>
  <div id="sales-orders">${orderRows(orders)}</div></section>`;
@@ -124,10 +125,13 @@ function selectOrders(orders){
  const matches=o=>{const text=plain([o.external_id,channelNames[o.channel],...o.items.flatMap(x=>[x.title,x.sku])].join(' '));return words.every(w=>text.includes(w))};
  return orders.filter(o=>(!situation||o.situation===situation)&&matches(o)).sort(sorts[sort][1]);
 }
+/** Título curto para a lista: tira o que é igual em todos os anúncios. O nome inteiro fica na janela. */
+export const brief=text=>{const seen=new Set(),t=String(text||'').replace(/\b(jogos? (de )?(cama|len[çc]ol)|com el[áa]stico|c\/ el[áa]stico|malha|100% algod[ãa]o|(com )?\d (fronhas?|pe[çc]as)|fronhas? com z[íi]per|com z[íi]per|e renda|estampado floral|acabamento em renda)(?![\p{L}])/giu,' ').split(/[\s,]+/).filter(w=>{const k=w.toLowerCase();if(!w||w==='-'||seen.has(k))return false;seen.add(k);return true}).join(' ');return t?(/^(casal|queen|solteiro|king)/i.test(t)?'Lençol ':'')+t:String(text||'')};
 function orderRows(orders){
  const shown=selectOrders(orders);
  if(!shown.length)return blank('Nenhum pedido com esses filtros','Mude a busca ou a situação escolhida.','<button type="button" class="btn small" data-sales-clear>Limpar filtros</button>');
- return `${table([['Pedido'],['Produto'],['Venda',1],['Lucro',1],['Margem',1],['Situação'],['<span class="sales-hidden">Detalhes</span>']],shown.slice(0,200).map(o=>`<tr><td><b>${e(o.external_id)}</b><small>${mark(o.channel,'is-small')}${channelNames[o.channel]} · ${date(o.ordered_at)}</small></td><td>${o.items.map(x=>`${whole(x.quantity)}× ${e(x.title||x.sku||'Sem identificação')}`).join('<br>')||'—'}</td><td class="right">${brl(o.revenue)}</td><td class="right">${o.profit===null?'—':signed(o.profit)}</td><td class="right">${pct(o.margin)}</td><td>${tag(o.situation)}</td><td><button type="button" class="btn small" data-sales-detail="${orders.indexOf(o)}" aria-expanded="false">Ver conta<span class="sales-hidden"> do pedido ${e(o.external_id)}</span></button></td></tr>`))}${shown.length>200?`<p class="data-note sales-foot">Mostrando 200 de ${whole(shown.length)}. Use a busca ou reduza o período. A planilha traz todos.</p>`:''}`;
+ return list(shown.map(o=>{const first=o.items[0],more=o.items.length-1,units=o.items.reduce((t,x)=>t+Number(x.quantity),0);return item({title:first?e(brief(first.title)||first.sku||'Sem identificação'):e(o.external_id),sub:`${mark(o.channel,'is-small')}${date(o.ordered_at).slice(0,17)}${units>1?` · ${whole(units)} produtos`:''}`,value:`<b>${brl(o.revenue)}</b>`,note:o.situation==='OK'?`lucro ${signed(o.profit)}`:tag(o.situation),
+  sheet:`${o.situation==='OK'?'':`<p>${tag(o.situation)}</p>`}${facts([['Pedido',e(o.external_id)],['Plataforma',channelNames[o.channel]],['Data',date(o.ordered_at)],['Margem',pct(o.margin)]])}${o.items.length?`<h3>Produtos</h3><ul class="sheet-list">${o.items.map(x=>`<li><span>${whole(x.quantity)}× ${e(x.title||x.sku||'Sem identificação')}</span><small>${brl(x.unit_price)}</small></li>`).join('')}</ul>`:''}<h3>A conta</h3>${account(o)}`})}),10,'pedidos');
 }
 function orderSheet(orders){
  // Texto que começa como fórmula recebe apóstrofo para não ser executado na planilha.
@@ -184,12 +188,17 @@ function promotionsView(d){
  promoChannel||=rows.length?'ML':'SHOPEE';
  return `<div class="tabs promo-channels" role="group" aria-label="Plataforma">${Object.entries(channelNames).map(([id,name])=>`<button type="button" data-promo-channel="${id}" aria-pressed="${id===promoChannel}" class="${id===promoChannel?'selected':''} tab-${id}">${mark(id)}${name}</button>`).join('')}</div>${promoChannel==='ML'?invitesView(rows):promoTester(promoChannel)}`;
 }
+/** As ofertas da plataforma vêm antes das campanhas da própria loja. */
+function byPromotion(rows){
+ const found=new Map();for(const r of rows){const id=r.kind==='LIGHTNING'?r.kind:r.promotion_id;if(!found.has(id))found.set(id,{id:'i-'+id,name:r.name||kinds[r.kind]||'Promoção',own:/^SELLER/.test(r.kind),kind:kinds[r.kind]||'Promoção',rows:[]});found.get(id).rows.push(r)}
+ return [...found.values()].sort((a,b)=>a.own-b.own).map(g=>{const until=g.rows.map(r=>r.deadline_at||r.ends_at).filter(Boolean).sort()[0];return {...g,when:`${e(g.kind)}${until?` · até ${date(until).slice(0,10)}`:''}`}});
+}
 function invitesView(rows){
  if(!rows.length)return `<section class="card">${blank('Nenhuma promoção encontrada','Os convites do Mercado Livre aparecem aqui depois da conexão.',goTo('connections','Ver conexões'))}</section>`;
  const order=(a,b)=>levels.indexOf(a.level)-levels.indexOf(b.level)||Number(a.growth||0)-Number(b.growth||0)||b.discount-a.discount,open=situation!=='joined',joined=rows.filter(r=>r.status!=='candidate'),invites=rows.filter(r=>r.status==='candidate'),shown=(open?invites:joined).sort(order),high=invites.filter(r=>r.level==='Alto');
  return `<div class="metrics">${metric('Convites abertos',whole(invites.length),'Você ainda pode entrar')}${metric('Impacto alto',whole(high.length),'Comece por estes')}${metric('Dão prejuízo',whole(rows.filter(r=>r.level==='Dá prejuízo').length),'Evite ou saia')}${metric('Você participa',whole(joined.length),'Ativas ou programadas')}</div>
- <section class="card"><div class="cardhead"><div><h2>${open?'Convites, do melhor para o pior':'Promoções em que você está'}</h2><p>Para entrar ou sair, use a Central de promoções do Mercado Livre.</p></div><button type="button" class="btn small" data-sales-situation="${open?'joined':''}">${open?'Ver as que participo':'Ver convites'}</button></div>
- ${shown.length?table([['Produto e promoção'],[open?'Preço para colocar':'Seu preço'],['Nunca abaixo de',1],['Sobra por peça',1],['Impacto no preço sugerido'],['Prazo']],shown.slice(0,200).map(r=>`<tr><td><b>${e(r.title||r.listing_id)}</b><small>${e(kinds[r.kind]||'Promoção')}${r.name?': '+e(r.name):''}</small></td><td>${pickCell(r)}</td><td class="right">${floorCell(r)}</td><td class="right">${leftCell(r)}${Number(r.platform_amount)?`<small>o Mercado Livre paga ${brl(r.platform_amount)}</small>`:''}</td><td><span class="sales-tag ${tones[r.level]||'warn'}">${impact[r.level]||r.level}</span><small class="promo-why">${brl(r.price)}, ${pct(r.discount)} de desconto. ${effort(r)}</small></td><td>${r.deadline_at||r.ends_at?date(open&&r.deadline_at||r.ends_at||r.deadline_at):'Sem data'}${r.stock_min?`<small>mínimo de ${whole(r.stock_min)} peças</small>`:''}</td></tr>`)):blank(open?'Nenhum convite aberto':'Você não está em nenhuma promoção',open?'Novos convites aparecem aqui.':'Veja os convites abertos.')}${shown.length>200?`<p class="data-note sales-foot">Mostrando 200 de ${whole(shown.length)}.</p>`:''}</section>`;
+ <div class="central-bar"><h2>${open?'Convites':'Promoções em que você está'}</h2><button type="button" class="btn small" data-sales-situation="${open?'joined':''}">${open?'Ver as que participo':'Ver convites'}</button></div>
+ ${shown.length?byPromotion(shown).map((g,i)=>offerFold(g,i===0)).join(''):`<section class="card">${blank(open?'Nenhum convite aberto':'Você não está em nenhuma promoção',open?'Novos convites aparecem aqui.':'Veja os convites abertos.')}</section>`}`;
 }
 
 function adsView({rows:every,hours}){
@@ -263,7 +272,7 @@ export function mountSales(root,toast){
  });
  root.addEventListener('change',event=>{if(event.target.id==='sales-sort'){sort=event.target.value;$('#sales-orders').innerHTML=orderRows(data.orders)}});
  root.addEventListener('click',async event=>{
-  const hit=q=>event.target.closest(q),selected=hit('[data-sales-tab]'),filter=hit('[data-sales-situation]'),detail=hit('[data-sales-detail]'),undo=hit('[data-sales-undo]');
+  const hit=q=>event.target.closest(q),selected=hit('[data-sales-tab]'),filter=hit('[data-sales-situation]'),undo=hit('[data-sales-undo]');
   if(selected){
    const id=selected.dataset.salesTab;
    if(unsaved()&&leaving!==id){leaving=id;toast('Há valores que não foram salvos. Salve ou toque de novo para descartar.',true);return}
@@ -312,9 +321,6 @@ export function mountSales(root,toast){
     else{const f=undo.closest('form'),row=data.rows.find(r=>r.external_id===body.external_id&&r.channel===body.channel);Object.assign(row,{review_status:body.status,review_note:body.note});f.elements.status.value=body.status;f.elements.note.value=body.note}
     undo.remove()}
    catch(error){toast(error.message,true);undo.disabled=false}
-  }else if(detail){
-   const row=detail.closest('tr'),shown=detail.getAttribute('aria-expanded')==='true';detail.setAttribute('aria-expanded',String(!shown));detail.firstChild.textContent=shown?'Ver conta':'Fechar';
-   if(shown)row.nextElementSibling.remove();else row.insertAdjacentHTML('afterend',`<tr class="sales-detail"><td colspan="7">${account(data.orders[Number(detail.dataset.salesDetail)])}</td></tr>`);
   }
  });
  const offerUndo=(f,path,body,shown=null)=>{f.querySelector('[data-sales-undo]')?.remove();f.insertAdjacentHTML('beforeend',`<button type="button" class="btn small" data-sales-undo="${e(JSON.stringify({path,body,shown}))}">Desfazer</button>`)};

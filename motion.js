@@ -17,7 +17,7 @@ function reveal(element,delay=0,initialOpacity=0){
   return animate(element,[{opacity:initialOpacity,transform:'translateY(12px)'},{opacity:1,transform:'translateY(0)'}],{delay,fill:'backwards'});
 }
 
-const main=document.querySelector('#main');
+const main=globalThis.document?.querySelector('#main');
 const seen=new WeakSet();
 if(main)new MutationObserver(()=>{
   for(const element of main.querySelectorAll('#quote-result .result-main, #quote-result .errorbox, #import-preview > .card, #evidence-result pre, #tariff-result .tablewrap, .component')){
@@ -40,7 +40,7 @@ export async function closeDialog(dialog){
   if(animation)await animation.finished.catch(()=>{});
   if(dialogGenerations.get(dialog)===generation&&dialog.open)dialog.close();
 }
-document.querySelector('#modal')?.addEventListener('cancel',event=>{
+globalThis.document?.querySelector('#modal')?.addEventListener('cancel',event=>{
   event.preventDefault();
   if(event.currentTarget.querySelector('form[data-dirty="true"]')){
     showToast(document.querySelector('#toast'),'Há alterações no formulário. Use Cancelar para sair.');

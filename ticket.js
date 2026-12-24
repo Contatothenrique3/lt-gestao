@@ -3,6 +3,7 @@ import {esc as e,money as brl} from './api.js';
 import {brand} from './marcas.js';
 import {isSale,soldItems} from './lucro.js';
 import {exact,total as sum} from './dinheiro.js';
+import {fold} from './recolher.js';
 
 const names={ML:'Mercado Livre',SHOPEE:'Shopee',TIKTOK:'TikTok Shop'},n=v=>Number(v??0),low=s=>String(s||'').trim().toLowerCase();
 const whole=v=>new Intl.NumberFormat('pt-BR',{maximumFractionDigits:2}).format(v),many=(v,one,more)=>`${whole(v)} ${v===1?one:more}`;
@@ -41,9 +42,9 @@ export function why({channels}){
 export function ticketView(d){
  if(!d.channels.some(c=>c.units))return '';
  const cs=d.channels,kits=cs.some(c=>c.kits),miss=sum(cs,c=>c.unknown),cell=v=>v===null?'—':brl(v);
- return `<section class="card" id="sales-ticket"><div class="cardhead"><div><h2>Produtos vendidos e ticket médio</h2><p>${why(d)||'Quantos produtos saíram e quanto cada um rendeu, em média.'}</p></div></div>
+ return `<div id="sales-ticket">${fold('ticket',`<span class="fold-main"><b>Produtos vendidos e ticket médio</b><small>${many(sum(cs,c=>c.units),'produto','produtos')} em ${many(sum(cs,c=>c.orders),'compra','compras')}</small></span><span class="fold-nums">${cs.filter(c=>c.units).slice(0,2).map(c=>`<span><small>${names[c.channel]}</small><b>${brl(c.perProduct)}</b></span>`).join('')}</span>`,`<p class="fold-text">${why(d)}</p>
  <div class="tablewrap"><table><thead><tr><th scope="col">Canal</th><th scope="col" class="right">Compras</th><th scope="col" class="right">Produtos</th><th scope="col" class="right">Produtos por compra</th><th scope="col" class="right">Ticket por compra</th><th scope="col" class="right">Ticket por produto</th><th scope="col" class="right">Lucro por produto</th></tr></thead><tbody>${cs.map(c=>`<tr><td><b>${brand(c.channel)}</b></td><td class="right">${whole(c.orders)}${c.records>c.orders?`<small>${whole(c.records)} no Mercado Livre</small>`:''}</td><td class="right"><b>${whole(c.units)}</b>${c.kits?`<small>${many(c.kits,'é kit','são kits')}</small>`:''}</td><td class="right">${c.average===null?'—':c.average.toFixed(2).replace('.',',')}</td><td class="right">${cell(c.perOrder)}</td><td class="right"><b>${cell(c.perProduct)}</b>${c.kits?`<small>${brl(c.perPiece)} por jogo, abrindo os kits</small>`:''}</td><td class="right">${c.left===null?'—':`<span class="${c.left<0?'sales-negative':''}">${brl(c.left)}</span>`}</td></tr>`).join('')}</tbody></table></div>
  <div class="cardhead"><div><h2>Preço médio por tamanho</h2><p>Compara o mesmo produto entre as plataformas.</p></div></div>
  <div class="tablewrap"><table><thead><tr><th scope="col">Tamanho</th>${cs.map(c=>`<th scope="col" class="right">${names[c.channel]}</th>`).join('')}</tr></thead><tbody>${d.types.map(t=>`<tr><td><b>${e(t)}</b></td>${cs.map(c=>{const x=c.types.get(t);return `<td class="right">${x?`<b>${brl(x.revenue/x.units)}</b><small>${many(x.units,'vendido','vendidos')}</small>`:'—'}</td>`}).join('')}</tr>`).join('')}</tbody></table></div>
- <p class="data-note sales-foot">O lucro por produto não divide as amostras nem o anúncio pago sem venda.${cs.some(c=>c.records>c.orders)?' O Mercado Livre registra cada produto do carrinho como um pedido; aqui o carrinho conta como uma compra só.':''}${kits?' No total de produtos, cada kit conta como 1.':''}${miss?` ${many(miss,'pedido chegou','pedidos chegaram')} sem os produtos e ficou fora da média por produto.`:''}</p></section>`;
+ <p class="data-note sales-foot">O lucro por produto não divide as amostras nem o anúncio pago sem venda.${cs.some(c=>c.records>c.orders)?' O Mercado Livre registra cada produto do carrinho como um pedido; aqui o carrinho conta como uma compra só.':''}${kits?' No total de produtos, cada kit conta como 1.':''}${miss?` ${many(miss,'pedido chegou','pedidos chegaram')} sem os produtos e ficou fora da média por produto.`:''}</p>`,false,'card')}</div>`;
 }
