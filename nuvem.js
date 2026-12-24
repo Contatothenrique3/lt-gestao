@@ -187,6 +187,11 @@ export function createCloud({url,key,domain='notifica.local',fetch=globalThis.fe
    for(const i of sold)if(i.listing_id&&!last.has(i.listing_id))last.set(i.listing_id,i);
    return {rows,references:refs.map(r=>({...r,sku:last.get(r.listing_id)?.sku||'',title:last.get(r.listing_id)?.title||''}))};
   },
+  /** Tudo que a tela precisa para dizer como recuperar cada campanha do Mercado Livre. */
+  async recovery(){
+   const t=today(),since=shift(t,-60),ml={channel:'eq.ML'},[campaigns,health,actions,daily,center,rivals,stock,items]=await Promise.all([all('icomm_ad_campaigns',mine({...ml,select:'campaign_id,name,status,daily_budget',status:'neq.ended',order:'campaign_id'})),all('icomm_ad_health',mine({...ml,select:'campaign_id,day,won,lost_budget,lost_rank,impressions,roas_target,budget,changed_at,listings',day:'gte.'+since,order:'campaign_id,day'})),all('icomm_ad_actions',mine({...ml,select:'id,campaign_id,step,note,done_on',order:'done_on.desc,id'})),all('icomm_ad_daily',mine({...ml,select:'campaign_id,day,spend,clicks,impressions,orders,revenue',day:'gte.'+since,order:'campaign_id,day'})),sales.promotions(),sales.rivals().catch(()=>null),all('stock',{select:'sku,nome,disponivel',order:'sku'}).catch(()=>[]),all('icomm_order_items',mine({...ml,select:'external_id,position,listing_id,quantity,icomm_orders!inner(ordered_at,status)','icomm_orders.status':'eq.paid','icomm_orders.ordered_at':from(since),order:'external_id,position'})).catch(()=>[])]);
+   return {today:t,campaigns,health,actions,daily,promos:center.rows,base:center.base,rivals,stock,sold:items.map(i=>({listing_id:i.listing_id,quantity:i.quantity,day:new Date(Date.parse(i.icomm_orders.ordered_at)-3*3600e3).toISOString().slice(0,10)}))};
+  },
   sheets:async()=>({sheets:await get('icomm_sheets',mine({select:'id,channel,kind,filename,rows,created_at',order:'created_at.desc',limit:20}))}),
  };
  const saveCost=async b=>{
@@ -201,6 +206,11 @@ export function createCloud({url,key,domain='notifica.local',fetch=globalThis.fe
   return {product_id:uuid(b.product_id),channel:b.channel,competitor,price:number(b.price,'Preço do concorrente',.01,999999.99),url,note,seen_on:day(b.seen_on||today(),'Visto em')};
  };
  const salesWrite={
+  async 'ad-action'(b){
+   const note=String(b.note??'').trim(),done_on=day(b.done_on,'Quando');need(['estoque','promocao','preco','roas','orcamento','voltar','pausar','outro'].includes(b.step),'Escolha o que você mudou.');need(done_on<=today(),'A data da mudança não pode ser depois de hoje.');need(note.length<=300,'Anotação: até 300 letras.');need(/^[\w-]{1,100}$/.test(String(b.campaign_id||'')),'Campanha inválida.');
+   await run('POST','icomm_ad_actions',{body:{workspace_id:workspace(),channel:'ML',campaign_id:String(b.campaign_id),step:b.step,note,done_on},prefer:'return=minimal'});return {saved:true};
+  },
+  async 'ad-action-delete'(b){need((await run('DELETE',q('icomm_ad_actions',mine({id:'eq.'+uuid(b.id)})),{prefer:'return=representation'})).length,'Seu acesso permite apenas consultar.',403);return {removed:true}},
   async competitor(b){const row=competitorRow(b);await run('POST','icomm_competitors',{body:{workspace_id:workspace(),...row},prefer:'return=minimal'});return {saved:true}},
   async 'competitor-delete'(b){need((await run('DELETE',q('icomm_competitors',mine({id:'eq.'+uuid(b.id)})),{prefer:'return=representation'})).length,'Seu acesso permite apenas consultar.',403);return {removed:true}},
   cost:saveCost,
@@ -406,7 +416,7 @@ export function createCloud({url,key,domain='notifica.local',fetch=globalThis.fe
  // ---------------------------------------------------------------- arquivos para baixar
  const csv=(heads,rows)=>{const cell=v=>{let t=String(v??'');if(/^[=+\-@\t\r]/.test(t)&&!/^-?\d+([.,]\d+)?$/.test(t))t="'"+t;return /[;"\n\r]/.test(t)?`"${t.replaceAll('"','""')}"`:t};return '\ufeff'+[heads,...rows].map(r=>r.map(cell).join(';')).join('\r\n')};
  const skuColumns=['sku','number','description','family_code','family_name','appearance_code','appearance_name','appearance_type','brand','category','model','color','size','gtin','kind','status','issued_at','issued_by'];
- const backupTables=['workspaces','memberships','materials','products','components','product_details','kit_items','marketplace_links','expenses','settings','financial_context','sku_registry','sku_families','sku_appearances','sku_aliases','ean_codes','product_unit_costs','channel_fees','sales_params','orders','order_items','payout_lines','audit_reviews','ad_campaigns','ad_daily','promotions','listings','rivals','goals','sheets','competitors','campaigns','audit_log'];
+ const backupTables=['workspaces','memberships','materials','products','components','product_details','kit_items','marketplace_links','expenses','settings','financial_context','sku_registry','sku_families','sku_appearances','sku_aliases','ean_codes','product_unit_costs','channel_fees','sales_params','orders','order_items','payout_lines','audit_reviews','ad_campaigns','ad_daily','promotions','listings','rivals','ad_health','ad_actions','goals','sheets','competitors','campaigns','audit_log'];
  async function file(path,p){
   if(path==='skus/export')return {name:'lt-gestao-skus.csv',text:csv(skuColumns,(await skuRows(p)).map(r=>skuColumns.map(c=>r[c]))),type:'text/csv'};
   const entity=p.get('entity');

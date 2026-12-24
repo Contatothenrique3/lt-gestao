@@ -1,5 +1,5 @@
 {
-  "version": "93a3cfb87319141b",
+  "version": "b2148921b64a1dd4",
   "assets": [
     "/",
     "/anuncios.js",
@@ -11,6 +11,8 @@
     "/app.js",
     "/auth.css",
     "/auth.js",
+    "/campanha-tela.js",
+    "/campanha.js",
     "/celular.css",
     "/central.js",
     "/concorrentes.js",
