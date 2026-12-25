@@ -2,13 +2,13 @@
 .tone-overview,body[data-tone=overview] main{--tone:#0b7f64}:root[data-theme=dark] :is(.tone-overview,body[data-tone=overview] main){--tone:#3fbf9d}
 .tone-orders,body[data-tone=orders] main{--tone:#2563c9}:root[data-theme=dark] :is(.tone-orders,body[data-tone=orders] main){--tone:#7eaaf5}
 .tone-products,body[data-tone=products] main{--tone:#7447c9}:root[data-theme=dark] :is(.tone-products,body[data-tone=products] main){--tone:#b396f2}
-.tone-stock,body[data-tone=stock] main{--tone:#b76a00}:root[data-theme=dark] :is(.tone-stock,body[data-tone=stock] main){--tone:#f0b252}
-.tone-sales,body[data-tone=sales] main{--tone:#0f8a4c}:root[data-theme=dark] :is(.tone-sales,body[data-tone=sales] main){--tone:#62d193}
+.tone-stock,body[data-tone=stock] main{--tone:#985800}:root[data-theme=dark] :is(.tone-stock,body[data-tone=stock] main){--tone:#f0b252}
+.tone-sales,body[data-tone=sales] main{--tone:#0c7741}:root[data-theme=dark] :is(.tone-sales,body[data-tone=sales] main){--tone:#62d193}
 .tone-ads,body[data-tone=ads] main{--tone:#c93279}:root[data-theme=dark] :is(.tone-ads,body[data-tone=ads] main){--tone:#f286b6}
-.tone-promos,body[data-tone=promos] main{--tone:#d4481c}:root[data-theme=dark] :is(.tone-promos,body[data-tone=promos] main){--tone:#ff9468}
-.tone-price,body[data-tone=price] main{--tone:#0a7f95}:root[data-theme=dark] :is(.tone-price,body[data-tone=price] main){--tone:#56c7dc}
+.tone-promos,body[data-tone=promos] main{--tone:#b93b13}:root[data-theme=dark] :is(.tone-promos,body[data-tone=promos] main){--tone:#ff9468}
+.tone-price,body[data-tone=price] main{--tone:#08728a}:root[data-theme=dark] :is(.tone-price,body[data-tone=price] main){--tone:#56c7dc}
 .tone-goals,body[data-tone=goals] main{--tone:#4c50cf}:root[data-theme=dark] :is(.tone-goals,body[data-tone=goals] main){--tone:#9b9ff7}
-.tone-competitors,body[data-tone=competitors] main{--tone:#1a78b8}:root[data-theme=dark] :is(.tone-competitors,body[data-tone=competitors] main){--tone:#6cbcee}
+.tone-competitors,body[data-tone=competitors] main{--tone:#176ea9}:root[data-theme=dark] :is(.tone-competitors,body[data-tone=competitors] main){--tone:#6cbcee}
 .tone-finance,body[data-tone=finance] main{--tone:#c2353f}:root[data-theme=dark] :is(.tone-finance,body[data-tone=finance] main){--tone:#ff8d92}
 .tone-connections,body[data-tone=connections] main{--tone:#8a3fb5}:root[data-theme=dark] :is(.tone-connections,body[data-tone=connections] main){--tone:#cf93ee}
 .tone-settings,body[data-tone=settings] main{--tone:#52645d}:root[data-theme=dark] :is(.tone-settings,body[data-tone=settings] main){--tone:#a4b7af}
@@ -23,7 +23,7 @@ main .tabs button.selected{border-bottom-color:var(--tone)}
 main .emptyicon{background:var(--tone-soft);color:var(--tone)}
 /* Cartões de número: cada um com a sua cor */
 .metric{--tone:#0b7f64;border-color:color-mix(in srgb,var(--tone) 24%,var(--line));background:linear-gradient(150deg,color-mix(in srgb,var(--tone) 13%,var(--paper)),color-mix(in srgb,var(--tone) 4%,var(--paper)) 70%)}
-.metric:nth-child(2){--tone:#2563c9}.metric:nth-child(3){--tone:#7447c9}.metric:nth-child(4){--tone:#c26d00}.metric:nth-child(5){--tone:#c93279}.metric:nth-child(6){--tone:#0a7f95}
+.metric:nth-child(2){--tone:#2563c9}.metric:nth-child(3){--tone:#7447c9}.metric:nth-child(4){--tone:#c26d00}.metric:nth-child(5){--tone:#c93279}.metric:nth-child(6){--tone:#08728a}
 :root[data-theme=dark] .metric{--tone:#3fbf9d}:root[data-theme=dark] .metric:nth-child(2){--tone:#7eaaf5}:root[data-theme=dark] .metric:nth-child(3){--tone:#b396f2}:root[data-theme=dark] .metric:nth-child(4){--tone:#f0b252}:root[data-theme=dark] .metric:nth-child(5){--tone:#f286b6}
 .metric:hover{border-color:color-mix(in srgb,var(--tone) 55%,var(--line));box-shadow:0 10px 26px color-mix(in srgb,var(--tone) 17%,transparent)}
 .metric strong{color:color-mix(in srgb,var(--tone) 72%,var(--ink))}.metric.is-bad{--tone:#c2353f!important}.metric.is-bad strong{color:var(--loss)}:root[data-theme=dark] .metric.is-bad{--tone:#ff8d92!important}

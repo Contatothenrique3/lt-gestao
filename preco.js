@@ -58,7 +58,7 @@ export function mountPrice(root,openSetup){
  const problem=()=>{for(const [k,label,min,max] of [['cost','Custo',0.01,1e6],['margin','Quanto quer que sobre',-100,90],['ads','Anúncios',0,90],['tiktok','Anúncio e afiliado do TikTok',0,90],['mlFee','Tarifa do Mercado Livre',0,90],['mlShipping','Envio do Mercado Livre',0,1e5]]){const v=n(state[k]);if(v===null)continue;if(Number.isNaN(v)||v<min||v>max)return `${label}: confira o valor digitado.`}return ''};
  function results(focus=''){
   const box=root.querySelector('#price-results'),bad=problem(),cost=n(state.cost),at=focus&&document.activeElement?.selectionStart;
-  box.innerHTML=bad?`<p class="sales-error" role="alert">${bad}</p>`:!cost?'<section class="card"><div class="empty"><h3>Informe o custo da peça</h3><p>Escolha um produto com custo cadastrado ou digite o valor.</p></div></section>':`<div class="price-grid">${order.map(c=>card(c,lists()[c])).join('')}</div>`;
+  box.innerHTML=bad?`<p class="sales-error" role="alert">${bad}</p>`:!cost?'<section class="card"><div class="empty"><h2>Informe o custo da peça</h2><p>Escolha um produto com custo cadastrado ou digite o valor.</p></div></section>':`<div class="price-grid">${order.map(c=>card(c,lists()[c])).join('')}</div>`;
   for(const part of box.querySelectorAll('[data-grow]'))part.style.flexGrow=part.dataset.grow;
   if(focus){const field=box.querySelector('#'+focus);if(field){field.focus();field.setSelectionRange(at,at)}}
  }

@@ -4,6 +4,7 @@ import {isSale} from './lucro.js';
 import {outlook,compareSeries,hourSeries,mountEvolution,mountDonut} from './graficos.js';
 import {openSales} from './sales.js';
 import {loadToday,alertStrip,recentTable,stockAlerts,markNews} from './operacao.js';
+import {fold} from './recolher.js';
 import {countUp,stagger,animate} from './motion.js';
 
 const channelNames={ML:'Mercado Livre',SHOPEE:'Shopee',TIKTOK:'TikTok Shop'};
@@ -37,9 +38,9 @@ export function divide(summary){
 }
 function hero(summary){
  const cut=divide(summary);if(!cut)return '';
- return `<section class="card cardpad home-hero"><h2>De cada R$\u00a0100 vendidos, ${cut.left<0?'faltam':'sobram'} <span class="${cut.left<0?'sales-negative':''}">${brl(Math.abs(cut.left))}</span></h2><p class="subtitle">No período, com ${whole(summary.complete)} de ${plural(summary.orders,'pedido','pedidos')} com a conta completa.</p>
+ return fold('home-cem',`<span class="fold-main"><b>De cada R$\u00a0100 vendidos, ${cut.left<0?'faltam':'sobram'} <span class="${cut.left<0?'sales-negative':''}">${brl(Math.abs(cut.left))}</span></b><small>Toque para ver para onde vai o resto</small></span>`,`<p class="subtitle">No período, com ${whole(summary.complete)} de ${plural(summary.orders,'pedido','pedidos')} com a conta completa.</p>
  <div class="cloth" aria-hidden="true">${cut.parts.map(p=>`<i class="cut cut-${p.key}" data-grow="${(p.value/cut.total).toFixed(5)}"></i>`).join('')}</div>
- <dl class="cloth-key">${cut.parts.map(p=>`<div><dt><i class="cut-${p.key}"></i>${p.label}</dt><dd>${brl(p.value)}</dd></div>`).join('')}</dl></section>`;
+ <dl class="cloth-key">${cut.parts.map(p=>`<div><dt><i class="cut-${p.key}"></i>${p.label}</dt><dd>${brl(p.value)}</dd></div>`).join('')}</dl>`,false,'card');
 }
 function begin(summary){
  const waiting=summary?.orders>0;
@@ -107,8 +108,8 @@ export function mountHome(root,state){
    body.innerHTML=`<div class="metrics ${low===null?'':'home-five'}">${tile('sales','Receita bruta','DollarSign','revenue',trend(revenue,Number(b.revenue),brl))}${tile('sales','Lucro','Profit','profit',profitFoot(s),Number(s.profit)<0?'is-loss':'')}${tile('orders','Pedidos','ShoppingCart','orders',trend(Number(s.orders),Number(b.orders),v=>plural(v,'pedido','pedidos')))}${tile('sales','Ticket médio','Ticket','average',trend(average,oldAverage,brl))}${low===null?'':tile('stock','Estoque baixo','LowStock','low',`<span class="tile-link">Ver alertas de estoque ${icon('ArrowRight')}</span>`,'is-warn')}</div>
     <div class="home-grid"><section class="card cardpad"><div class="card-title"><div><h2>Evolução das vendas</h2><p>${single?'Receita bruta a cada 2 horas':'Receita bruta ao longo do período'}</p></div><div class="evo-key" aria-hidden="true"><span class="is-now">Atual</span><span>Anterior</span></div></div><div class="evo-box" id="evolution"></div></section>
     <section class="card cardpad"><div class="card-title"><div><h2>Vendas por canal</h2><p>Participação na receita bruta</p></div></div><div id="channels">${revenue?'':'<p class="data-note">Nenhuma venda neste período.</p>'}</div></section></div>
-    <div class="home-grid">${orders?recentTable(orders.orders):''}${stock?stockAlerts(stock):''}</div>
-    <div class="home-grid is-even">${brief?'<div id="home-pending"></div>':attention(report,audit,ads)}<div id="home-goal"></div></div>${hero(s)||(s.orders||!brief?begin(s):'')}${company}`;
+    <div class="home-grid is-even">${brief?'<div id="home-pending"></div>':attention(report,audit,ads)}<div id="home-goal"></div></div>
+    <div class="home-grid">${orders?recentTable(orders.orders):''}${stock?stockAlerts(stock):''}</div>${hero(s)||(s.orders||!brief?begin(s):'')}${company}`;
    size();stagger(body.querySelectorAll('.tile'));
    for(const box of body.querySelectorAll('[data-count-up]')){const [value,format]=values[box.dataset.countUp];countUp(box,value,format)}
    mountEvolution(body.querySelector('#evolution'),single?hourSeries(report.orders,before.orders,range==='hoje'?new Date():null):compareSeries(report.orders,before.orders,from,to));

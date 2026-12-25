@@ -77,7 +77,7 @@ export function recoveryView(list,today){
  const what=first?.next?plan[first.next.id]({...first.next,today}):null;
  return `<section id="recovery">
  ${blind?'<div class="notice amber"><div><strong>Os 3 parâmetros ainda não chegaram</strong><p>Eles aparecem depois da próxima busca no Mercado Livre.</p></div></div>':''}
- ${first?`<section class="card cardpad rec-first"><p class="rec-kicker">Comece por aqui</p><h3>${e(first.campaign.name)}</h3><div class="rec-text">${what?`<b>${what[0]}.</b> ${what[1]}`:first.learning?`Espere até ${day(first.learning.until)}. A campanha ainda está em aprendizagem.`:'Abra a campanha e confira os passos do plano.'}</div></section>`:live.length&&!blind?'<section class="card cardpad rec-first"><h3>Nenhuma campanha precisa de ajuda agora</h3></section>':''}
+ ${first?`<section class="card cardpad rec-first"><p class="rec-kicker">Comece por aqui</p><h2>${e(first.campaign.name)}</h2><div class="rec-text">${what?`<b>${what[0]}.</b> ${what[1]}`:first.learning?`Espere até ${day(first.learning.until)}. A campanha ainda está em aprendizagem.`:'Abra a campanha e confira os passos do plano.'}</div></section>`:live.length&&!blind?'<section class="card cardpad rec-first"><h2>Nenhuma campanha precisa de ajuda agora</h2></section>':''}
  ${live.map((r,i)=>campaign(r,today,i===0)).join('')}${off.map(r=>campaign(r,today,false)).join('')}
  <p class="data-note">Você faz as mudanças no Mercado Livre; o sistema só lê e orienta. Bom, atenção e ruim são referências do LT Gestão, porque o Mercado Livre não publica um número oficial.</p></section>`;
 }

@@ -11,7 +11,7 @@ export const fold=(id,head,body,open=false,kind='')=>`<details class="fold ${kin
 /** Pares de nome e valor, usados dentro do bloco e da janela. */
 export const facts=list=>`<dl class="facts">${list.filter(Boolean).map(([k,v])=>`<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>`;
 /** Linha tocável. O detalhe fica guardado ao lado e só aparece na janela. */
-export const item=({title,sub='',value='',note='',sheet,extra=''})=>`<li class="item"><button type="button" class="item-open" data-sheet="${title.replace(/<[^>]+>/g,"").replace(/"/g,"&quot;")}"><span class="item-main"><b>${title}</b>${sub?`<small>${sub}</small>`:''}</span><span class="item-side">${value}${note?`<small>${note}</small>`:''}</span></button><template>${sheet}</template>${extra}</li>`;
+export const item=({title,sub='',value='',note='',sheet,extra='',icon=''})=>`<li class="item"><button type="button" class="item-open" data-sheet="${title.replace(/<[^>]+>/g,"").replace(/"/g,"&quot;")}">${icon}<span class="item-main"><b>${title}</b>${sub?`<small>${sub}</small>`:''}</span><span class="item-side">${value}${note?`<small>${note}</small>`:''}</span></button><template>${sheet}</template>${extra}</li>`;
 /** Mostra os primeiros e deixa o resto a um toque. */
 export function list(items,first=10,what='itens'){
  const rest=items.length-first;
@@ -28,7 +28,8 @@ globalThis.document?.addEventListener?.('toggle',event=>{const d=event.target;if
 globalThis.document?.addEventListener?.('click',event=>{
  const dialog=document.querySelector('#modal');
  if(dialog?.classList.contains('sheet')&&(event.target===dialog||event.target.closest('[data-sheet-close]'))){closeDialog(dialog);return}
- const press=event.target.closest?.('[data-press]');if(press){closeDialog(dialog).then(()=>document.getElementById(press.dataset.press)?.click());return}
+ const press=event.target.closest?.('[data-press]');if(press){// Espera a janela terminar de fechar e limpar, porque o próximo passo pode usar a mesma janela.
+  closeDialog(dialog).then(()=>setTimeout(()=>document.getElementById(press.dataset.press)?.click(),40));return}
  const open=event.target.closest?.('[data-sheet]');if(open){openSheet(open.dataset.sheet,open.nextElementSibling.innerHTML);return}
  const more=event.target.closest?.('[data-more]');if(!more)return;
  const step=Number(more.dataset.more),hidden=[...more.previousElementSibling.querySelectorAll('[hidden]:is(li,tr)')],left=hidden.length-step;

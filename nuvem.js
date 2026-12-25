@@ -270,8 +270,8 @@ export function createCloud({url,key,domain='notifica.local',fetch=globalThis.fe
    return {...await withMercado([...recent,...open.filter(r=>!known.has(r.id))],ORDER_ML),events,status};
   },
   async stock(){
-   const [status,rows,events,pace,set]=await Promise.all([olistStatus(),all('stock',{select:'product_id,sku,nome,disponivel,minimo,level',order:'disponivel,product_id'}),get('events',{select:EVENT,kind:'in.(low,out,restock)',order:'created_at.desc',limit:40}),rpc('icomm_stock_pace',{w:workspace()}),settings()]),sold=new Map(pace.map(r=>[r.sku,r.sold]));
-   return {stock:rows.map(r=>({...r,sold:sold.get(String(r.sku||'').trim().toLowerCase())??null})),events,settings:set,status};
+   const [status,rows,events,pace,set,named]=await Promise.all([olistStatus(),all('stock',{select:'product_id,sku,nome,disponivel,minimo,level',order:'disponivel,product_id'}),get('events',{select:EVENT,kind:'in.(low,out,restock)',order:'created_at.desc',limit:40}),rpc('icomm_stock_pace',{w:workspace()}),settings(),all('icomm_products',mine({select:'sku,description',deleted_at:'is.null',order:'id'})).catch(()=>[])]),known=new Map(named.map(r=>[r.sku.toLowerCase(),r.description])),sold=new Map(pace.map(r=>[r.sku,r.sold]));
+   return {stock:rows.map(r=>({...r,name:known.get(String(r.sku||'').trim().toLowerCase())||'',sold:sold.get(String(r.sku||'').trim().toLowerCase())??null})),events,settings:set,status};
   },
   async today(){
    const [status,orders,stock]=await Promise.all([olistStatus(),all('orders',{select:TODAY,situacao:`in.(${PENDING})`,order:'id'}),all('stock',{select:'product_id,level',level:'in.(low,out)',order:'product_id'})]);

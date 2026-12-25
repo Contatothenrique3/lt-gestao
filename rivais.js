@@ -3,6 +3,7 @@ import {mark} from './marcas.js';
 import {esc as e,money as brl,pct} from './api.js';
 import {account,priceFor} from './preco.js';
 import {facts} from './preco-promo.js';
+import {fold,item,list,facts as pairs} from './recolher.js';
 
 const types={casal:['Casal','LC'],queen:['Queen','LQ'],solteiro:['Solteiro','LS']},n=v=>Number(v??0),known=v=>v!==null&&v!==undefined;
 const whole=v=>new Intl.NumberFormat('pt-BR').format(n(v)),big=v=>n(v)>=1000?`+${new Intl.NumberFormat('pt-BR',{maximumFractionDigits:1}).format(n(v)/1000)} mil`:whole(v);
@@ -46,13 +47,20 @@ export function steps(d){
 }
 const yes=v=>v===null||v===undefined?'Não conferido':v?'Sim':'Não';
 const tones={'Mais barato':['good','Você está mais barato'],'Dá para igualar':['warn','Dá para igualar'],'Não iguale':['bad','Não iguale']};
+/** Um tamanho por linha: o seu preço, o do número 1 e o que dá para fazer. */
+function sizeItem(p,d,todo){
+ const tone=tones[p.state],text=todo.find(([t])=>t.startsWith(p.name+':'))?.[1];
+ return item({title:p.name,sub:p.first?`O número 1 cobra ${brl(p.first)}`:'O número 1 não vende este tamanho',value:p.price?`<b>${brl(p.price)}</b>`:'—',note:tone?`<span class="sales-tag ${tone[0]}">${tone[1]}</span>`:'',
+  sheet:`${text?`<div class="sheet-pick"><p>${text}</p></div>`:''}${pairs([['Você cobra',p.price?brl(p.price):'—'],p.floor&&['Seu limite',brl(p.floor)]])}<h3>Preço de cada loja</h3><ul class="sheet-list">${p.rivals.map((r,i)=>`<li><span>${i+1}º ${e(d.top[i].seller)}</span><b>${r.price?r.url?`<a href="${e(r.url)}" target="_blank" rel="noopener noreferrer">${brl(r.price)}</a>`:brl(r.price):'—'}</b></li>`).join('')}</ul>`});
+}
 export function rivalsView(d){
  if(!d)return '';
  const all=[d.me,...d.top.map(r=>r.data)],row=(label,cell)=>`<tr><th scope="row">${label}</th>${all.map((x,i)=>`<td class="right ${i?'':'rival-me'}">${cell(x)}</td>`).join('')}</tr>`,rating=x=>{const v=(x.items||[]).map(i=>i.rating).filter(known).map(Number);return v.length?`${(v.reduce((a,b)=>a+b)/v.length).toFixed(1).replace('.',',')} de 5`:'—'},todo=steps(d);
  return `<section class="card" id="rival-top"><div class="cardhead"><div><h2>${mark('ML')} Sua conta e o top 3</h2><p>As maiores lojas que vendem jogo de lençol de malha 100% algodão como o seu. Visto em ${day(d.seen)}.</p></div></div>
- <div class="tablewrap"><table class="rival-table"><thead><tr><th scope="col"><span class="sales-hidden">O que comparar</span></th><th scope="col" class="right rival-me">Você</th>${d.top.map((r,i)=>`<th scope="col" class="right">${i+1}º ${r.url?`<a href="${e(r.url)}" target="_blank" rel="noopener noreferrer">${e(r.seller)}</a>`:e(r.seller)}</th>`).join('')}</tr></thead><tbody>
+ ${list(d.prices.map((p,k)=>sizeItem(p,d,todo)),3)}
+ ${todo.length?fold('rivais-passos',`<span class="fold-main"><b>Para chegar mais perto do número 1</b><small>${todo.length===1?'1 passo':`${todo.length} passos`}, do mais simples ao mais trabalhoso</small></span>`,`<ol class="leak-todo">${todo.map(([title,text])=>`<li><b>${title}</b><p>${text}</p></li>`).join('')}</ol>`):''}
+ ${fold('rivais-lojas','<span class="fold-main"><b>Loja por loja</b><small>Vendas, nota, opiniões, Full, cupom e preços</small></span>',`<div class="tablewrap"><table class="rival-table"><thead><tr><th scope="col"><span class="sales-hidden">O que comparar</span></th><th scope="col" class="right rival-me">Você</th>${d.top.map((r,i)=>`<th scope="col" class="right">${i+1}º ${r.url?`<a href="${e(r.url)}" target="_blank" rel="noopener noreferrer">${e(r.seller)}</a>`:e(r.seller)}</th>`).join('')}</tr></thead><tbody>
  ${row('Vendas',x=>`<b>${big(x.sales)}</b>`)}${row('Selo',x=>e(x.medal||'Ainda não'))}${row('Nota dos lençóis',rating)}${row('Opiniões no anúncio visto',x=>whole(x.opinions))}${row('Seguidores',x=>known(x.followers)?big(x.followers):'—')}${row('Usa o Full',x=>yes(x.full))}${row('Loja oficial',x=>yes(x.official))}${row('Cupom',x=>x.coupon?e(x.coupon):x.coupon===null?'Não conferido':'Não visto')}
- ${d.prices.map((p,k)=>`<tr class="${k?'':'rival-split'}"><th scope="row">Preço ${p.name}</th><td class="right rival-me"><b>${p.price?brl(p.price):'—'}</b>${p.floor?`<small>limite ${brl(p.floor)}</small>`:''}</td>${p.rivals.map((r,i)=>`<td class="right">${r.price?`${r.url?`<a href="${e(r.url)}" target="_blank" rel="noopener noreferrer">${brl(r.price)}</a>`:brl(r.price)}${r.before&&Math.abs(r.before-r.price)>.005?`<small>${r.before>r.price?'baixou, era':'subiu, era'} ${brl(r.before)}</small>`:''}`:'—'}${i===0&&tones[p.state]?`<small><span class="sales-tag ${tones[p.state][0]}">${tones[p.state][1]}</span></small>`:''}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
- ${todo.length?`<div class="cardpad"><h3>Para chegar mais perto do número 1</h3><ol class="leak-todo">${todo.map(([title,text])=>`<li><b>${title}</b><p>${text}</p></li>`).join('')}</ol></div>`:''}
+ ${d.prices.map((p,k)=>`<tr class="${k?'':'rival-split'}"><th scope="row">Preço ${p.name}</th><td class="right rival-me"><b>${p.price?brl(p.price):'—'}</b>${p.floor?`<small>limite ${brl(p.floor)}</small>`:''}</td>${p.rivals.map((r,i)=>`<td class="right">${r.price?`${r.url?`<a href="${e(r.url)}" target="_blank" rel="noopener noreferrer">${brl(r.price)}</a>`:brl(r.price)}${r.before&&Math.abs(r.before-r.price)>.005?`<small>${r.before>r.price?'baixou, era':'subiu, era'} ${brl(r.before)}</small>`:''}`:'—'}${i===0&&tones[p.state]?`<small><span class="sales-tag ${tones[p.state][0]}">${tones[p.state][1]}</span></small>`:''}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`)}
  <p class="data-note sales-foot">Preço cheio, sem o desconto de quem paga com Pix. O limite é o menor preço que deixa ${pct(d.target)} para você, sem contar anúncio pago.</p></section>`;
 }
