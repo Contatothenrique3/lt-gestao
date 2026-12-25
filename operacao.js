@@ -118,7 +118,7 @@ const stockOn=()=>Boolean(stockSearch.trim()||(lowOnly&&stockTab==='all'));
 function stockPick({stock}){const words=plain(stockSearch).split(/\s+/).filter(Boolean);return stock.filter(i=>(stockTab==='all'?!lowOnly||['low','out'].includes(i.level):['low','out'].includes(i.level)||(daysLeft(i)??99)<=15)&&words.every(w=>plain(`${i.nome} ${i.name||''} ${i.sku}`).includes(w)))}
 /** Nome curto: o do cadastro do LT Gestão; sem ele, o tamanho e a cor tirados do nome da Olist. */
 export function stockName(i){
- if(i.name)return splitName(i.name);
+ if(i.name){const [name,color]=splitName(i.name),kind=name.match(/^solteiro (\S+)$/i)?.[1];return kind?['Lençol Solteiro',`${kind[0].toUpperCase()+kind.slice(1)} ${color.toLowerCase()}`]:[name,color]}
  const t=String(i.nome||i.sku||'Sem nome').trim(),kit=/^kit/i.test(t),size=t.match(/casal|queen|king|solteiro/i)?.[0],at=t.lastIndexOf(' - '),last=at<0?'':t.slice(at+3);
  return size&&/len[çc]ol/i.test(t)&&!kit?[`Lençol ${size[0].toUpperCase()+size.slice(1).toLowerCase()}`,/^cores lisas$/i.test(last)?'':last]:at<0?[t,'']:[t.slice(0,t.indexOf(' - ')),last];
 }
