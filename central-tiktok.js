@@ -34,7 +34,7 @@ const rank={Coloque:0,'Não entre':1,'Sem limite':2};
 export function tiktokList(rows,c){
  if(!rows.length)return '';
  const groups=join(rows,r=>[r.state,r.today,r.max,r.pick?.price,r.floor].join('|')).sort((a,b)=>(rank[a.rows[0].state]??3)-(rank[b.rows[0].state]??3)),seen=rows.map(r=>r.seen).sort()[0];
- return `<h3>Preço para colocar</h3>${list(groups.map(g=>row(g,coupons(c.gives))),8,'produtos')}<p class="data-note">Preços lidos no TikTok Shop em ${new Intl.DateTimeFormat('pt-BR',{timeZone:'America/Sao_Paulo',day:'2-digit',month:'2-digit'}).format(new Date(seen))}. Se a tela de cadastro mostrar outro máximo, vale o dela, sem passar do seu mínimo.</p>`;
+ return `<h3>${rows.some(r=>r.max)?'Preço para colocar':'Mínimo por produto'}</h3>${list(groups.map(g=>row(g,coupons(c.gives))),8,'produtos')}<p class="data-note">Preços lidos no TikTok Shop em ${new Intl.DateTimeFormat('pt-BR',{timeZone:'America/Sao_Paulo',day:'2-digit',month:'2-digit'}).format(new Date(seen))}. ${rows.some(r=>r.max)?'Se a tela de cadastro mostrar outro máximo, use o dela, mas nunca abaixo do seu mínimo.':'O máximo aparece na tela de cadastro. Nunca coloque menos que o mínimo.'}</p>`;
 }
 export function tiktokTags(rows){
  const n=s=>new Set(rows.filter(r=>r.state===s).map(r=>r.sku)).size,a=n('Coloque'),b=n('Não entre');
