@@ -9,17 +9,25 @@ export function tiers(fees,channel,day=today()){
  const valid=fees.filter(f=>f.channel===channel&&f.valid_from<=day),last=valid.reduce((m,f)=>f.valid_from>m?f.valid_from:m,'');
  return valid.filter(f=>f.valid_from===last).map(f=>({min:Number(f.min_price),commission:Number(f.commission),fixed:Number(f.fixed_fee),share:Number(f.fixed_fee_max_share),program:Number(f.program_rate),cap:f.program_cap===null||f.program_cap===undefined?Infinity:Number(f.program_cap)})).sort((a,b)=>a.min-b.min);
 }
-/** A conta de uma peça vendida por este preço. */
-export function account(price,list,{cost,shipping=0,tax=0,ads=0}){
- const tier=list.filter(t=>t.min<=price).at(-1);if(!tier||!(price>0))return null;
- const fees=price*tier.commission+Math.min(tier.fixed,price*tier.share)+Math.min(price*tier.program,tier.cap),profit=price-fees-shipping-cost-price*(tax+ads);
- return {price,fees,shipping,cost,tax:price*tax,ads:price*ads,profit,margin:profit/price};
+/** Quanto entra por peça depois dos descontos que saem do bolso da loja. */
+export function paidFor(price,deals,quantity=1){
+ if(!deals)return price;
+ const each=deals.more&&quantity>=deals.more.from?Math.round(price*(1-deals.more.share)*100)/100:price,off=deals.coupon&&each*quantity>=deals.coupon.from-1e-9?deals.coupon.off:0;
+ return each-off/quantity;
+}
+/** A conta de uma peça vendida por este preço. deals e quantity: descontos da própria loja, que diminuem o que entra. */
+export function account(price,list,{cost,shipping=0,tax=0,ads=0,deals=null,quantity=1}){
+ const paid=paidFor(price,deals,quantity),tier=list.filter(t=>t.min<=paid).at(-1);if(!tier||!(paid>0))return null;
+ const fees=paid*tier.commission+Math.min(tier.fixed,paid*tier.share)+Math.min(paid*tier.program,tier.cap),profit=paid-fees-shipping-cost-paid*(tax+ads);
+ return {price,off:price-paid,fees,shipping,cost,tax:paid*tax,ads:paid*ads,profit,margin:profit/paid};
 }
 /** Menor preço que deixa a margem pedida. Dentro de cada faixa a margem só cresce com o preço. */
 export function priceFor(target,list,costs,limit=10000){
  const ok=cents=>{const a=account(cents/100,list,costs);return a&&a.margin>=target-1e-9};
- for(let i=0;i<list.length;i++){
-  let low=Math.max(1,Math.round(list[i].min*100)),high=(i+1<list.length?Math.round(list[i+1].min*100):limit*100)-1;
+ // Onde o cupom começa a valer a sobra cai, então ali também começa uma faixa.
+ const steps=[...new Set([...list.map(t=>Math.round(t.min*100)),...(costs.deals?.coupon?[Math.round(costs.deals.coupon.from*100)]:[])])].sort((a,b)=>a-b);
+ for(let i=0;i<steps.length;i++){
+  let low=Math.max(1,steps[i]),high=(steps[i+1]??limit*100)-1;
   if(high<low||!ok(high))continue;
   while(low<high){const middle=Math.floor((low+high)/2);if(ok(middle))high=middle;else low=middle+1}
   return low/100;
@@ -43,8 +51,8 @@ export function mountPrice(root,openSetup){
  const show=v=>v===null||v===undefined?'':String(Number(Number(v).toFixed(4))).replace('.',',');
  const input=(name,label,hint,prefix='')=>`<div><label for="price-${name}">${label}</label><input id="price-${name}" name="${name}" inputmode="decimal" value="${e(state[name])}" ${prefix}>${hint?`<p class="hint">${hint}</p>`:''}</div>`;
  const lists=()=>{const fee=n(state.mlFee);return {ML:fee!==null&&fee>=0&&fee<100?[{min:0,commission:fee/100,fixed:0,share:1,program:0,cap:Infinity}]:[],SHOPEE:tiers(data.fees,'SHOPEE'),TIKTOK:tiers(data.fees,'TIKTOK')}};
- const costs=channel=>({cost:n(state.cost),shipping:channel==='ML'?n(state.mlShipping)||0:0,tax:Number(data.tax??0),ads:(n(channel==='TIKTOK'?state.tiktok:state.ads)||0)/100});
- const strip=(a,channel)=>{const base=Math.max(a.price,a.price-a.profit),parts=[['cost','Produto',a.cost],['fees','Taxas',a.fees],['shipping','Envio',a.shipping],['tax','Imposto',a.tax],['ads',channel==='TIKTOK'?'Anúncio e afiliado':'Anúncios',a.ads],['profit','Sobra',a.profit]].filter(p=>p[2]>0.004);
+ const costs=channel=>({cost:n(state.cost),shipping:channel==='ML'?n(state.mlShipping)||0:0,tax:Number(data.tax??0),ads:(n(channel==='TIKTOK'?state.tiktok:state.ads)||0)/100,deals:channel==='TIKTOK'?data.deals:null});
+ const strip=(a,channel)=>{const base=Math.max(a.price,a.price-a.profit),parts=[['cost','Produto',a.cost],['fees','Taxas',a.fees],['shipping',channel==='TIKTOK'?'Seu cupom':'Envio',a.shipping+a.off],['tax','Imposto',a.tax],['ads',channel==='TIKTOK'?'Anúncio e afiliado':'Anúncios',a.ads],['profit','Sobra',a.profit]].filter(p=>p[2]>0.004);
   return `<div class="cloth price-cloth" aria-hidden="true">${parts.map(([k,,v])=>`<i class="cut cut-${k}" data-grow="${(v/base).toFixed(5)}"></i>`).join('')}</div><dl class="price-parts">${parts.map(([k,label,v])=>`<div><dt><i class="cut-${k}"></i>${label}</dt><dd>${brl(v)}</dd></div>`).join('')}${a.profit<0?`<div><dt>Falta</dt><dd class="sales-negative">${brl(-a.profit)}</dd></div>`:''}</dl>`};
  function card(channel,list){
   const c=costs(channel),target=(n(state.margin)||0)/100,head=`<h2>${names[channel]}</h2>`;

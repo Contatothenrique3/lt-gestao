@@ -43,12 +43,14 @@ export function findLeaks({orders,idle={},pricing,rivals=[],campaigns=[],bonus={
  const tidy=o=>Object.fromEntries(Object.entries(o).map(([k,v])=>[k,typeof v==='number'?exact(v):v])),list=Object.values(channels).map(tidy).map(c=>({...c,profit:c.profit-c.samples,leak:c.price+c.ad_leak+c.samples})).map(c=>({...c,per100:c.revenue?c.leak/c.revenue*100:null})).sort((a,b)=>b.leak-a.leak);
  const later=c=>pricing.fees.filter(f=>f.channel===c&&f.valid_from>today).map(f=>f.valid_from).sort()[0]||'';
  const listings=[...groups.values()].map(g=>{
-  const fees=feesFor(pricing,g.channel),r={...g,margin:g.revenue?g.profit/g.revenue:null,suggested:null,now:null,later:null,rival:null};
+  const fees=feesFor(pricing,g.channel),r={...g,margin:g.revenue?g.profit/g.revenue:null,suggested:null,least:null,today:g.last,now:null,later:null,rival:null};
   const near=rivals.filter(x=>x.channel===g.channel&&byId.get(x.product_id)&&family(byId.get(x.product_id).sku,byId.get(x.product_id).cost)===g.type).sort((a,b)=>n(a.price)-n(b.price))[0];
   if(near)r.rival={name:near.competitor,price:n(near.price)};
   if(!(g.cost>0)||!fees.length||pricing.tax===null||pricing.tax===undefined)return r;
   const c=costsFor(pricing,g.channel,g.cost),best=f=>friendly(priceFor(target,f,c),target,f,c),day=later(g.channel);
-  r.now=account(g.last,fees,c);r.suggested=best(fees);
+  // Na venda, o preço já vem sem o cupom da loja. O de hoje, lido no TikTok Shop, ainda não.
+  const plain={...c,deals:null},shown=g.channel==='TIKTOK'?pricing.offers?.find(o=>{const p=costs.get(low(o.listing_id));return p&&family(p.sku,p.cost)===g.type}):null;
+  r.today=shown?n(shown.price):g.last;r.now=account(r.today,fees,shown?c:plain);r.suggested=best(fees);r.least=friendly(priceFor(target,fees,plain),target,fees,plain);
   if(day)r.later={day,price:best(tiers(pricing.fees,g.channel,day))};
   return r;
  }).sort((a,b)=>b.leak-a.leak||a.margin-b.margin);
@@ -61,7 +63,7 @@ const cents=v=>v>=.005;
 const extra=g=>g.channel==='TIKTOK'?'Em algumas vendas, o anúncio e o afiliado levaram mais.':'Em alguma venda, o envio ou a taxa saiu mais caro.';
 function advice(g,target){
  if(!g.suggested)return 'Falta o custo ou a taxa para sugerir.';
- if(g.now&&g.now.margin>=target-1e-9)return cents(g.leak)?`O preço atual já deixa ${pct(g.now.margin)}. ${g.ad_leak>g.leak/2?'O problema foi o anúncio pago.':g.low<g.last-.005?'A perda veio de vendas com desconto maior.':extra(g)}`:`Mantenha. Deixa ${pct(g.now.margin)}.`;
+ if(g.now&&g.now.margin>=target-1e-9)return cents(g.leak)?`O preço atual já deixa ${pct(g.now.margin)}. ${g.ad_leak>g.leak/2?'O problema foi o anúncio pago.':g.low<g.today-.005?'A perda veio de vendas com desconto maior.':extra(g)}`:`Mantenha. Deixa ${pct(g.now.margin)}.`;
  const left=g.now?`Hoje deixa ${pct(g.now.margin)}. `:'';
  return left+(g.rival&&g.rival.price<g.suggested?`Há concorrente a ${brl(g.rival.price)}: suba aos poucos ou gaste menos com anúncio.`:'Suba o preço ou dê menos desconto.');
 }
@@ -72,7 +74,7 @@ export function actions(d){
  for(const a of d.idleAds)if(cents(a.spend)&&d.channels.some(c=>c.channel===a.channel&&cents(c.ad_leak)))out.push([a.spend,`"${e(a.name)}" gastou ${brl(a.spend)} sem vender (${names[a.channel]})`,`${a.status==='active'?'Ela consta como ligada. Pause':'Ela já está parada. Deixe assim'} e só volte com foto, título e preço ajustados.`]);
  for(const g of d.listings.filter(g=>g.leak-g.ad_leak>=1&&g.suggested).slice(0,4)){
   const ok=g.now&&g.now.margin>=d.target-1e-9;
-  out.push([g.leak-g.ad_leak,`${e(g.title)}: faltaram ${brl(g.leak-g.ad_leak)} (${names[g.channel]})`,g.low<g.suggested-.005?`Você vendeu ${g.low<g.high?`de ${brl(g.low)} a ${brl(g.high)}`:`por ${brl(g.low)}`}. ${ok?'Mantenha o preço atual e não aceite':'Evite'} desconto ou cupom que deixe a peça abaixo de ${brl(g.suggested)}.`:`O preço cobre a conta na média. ${extra(g)}`]);
+  out.push([g.leak-g.ad_leak,`${e(g.title)}: faltaram ${brl(g.leak-g.ad_leak)} (${names[g.channel]})`,g.low<g.least-.005?`Você vendeu ${g.low<g.high?`de ${brl(g.low)} a ${brl(g.high)}`:`por ${brl(g.low)}`}. ${ok?'Mantenha o preço atual e não aceite':'Evite'} desconto ou cupom que deixe a peça abaixo de ${brl(g.least)}.`:`O preço cobre a conta na média. ${extra(g)}`]);
  }
  return out.sort((a,b)=>b[0]-a[0]).slice(0,6);
 }
@@ -91,8 +93,8 @@ function platform(c,first){
 }
 function listing(g,target){
  const good=g.now&&g.now.margin>=target-1e-9,name=e((g.title||g.sku||'Sem identificação').replace(/ com 2 fronhas/i,''));
- return item({title:name,sub:`${mark(g.channel,'is-small')}${names[g.channel]} · ${g.units} ${g.units===1?'peça':'peças'}`,value:!g.suggested?'<span class="sales-tag warn">Falta dado</span>':good?`<b class="promo-price">${brl(g.last)}</b>`:`<b class="promo-price">${brl(g.suggested)}</b>`,note:cents(g.leak)?`<span class="sales-negative">vazou ${brl(g.leak)}</span>`:good?'pode manter':'preço sugerido',
-  sheet:`<p class="sheet-pick">${advice(g,target)}</p>${facts([['Plataforma',names[g.channel]],['Peças vendidas',String(g.units)],['Margem no período',pct(g.margin)],['Vazou',brl(g.leak)],['Último preço',brl(g.last)],g.suggested&&['Preço sugerido',`<b>${brl(g.suggested)}</b>`],g.listing&&['Anúncio',e(g.listing)]])}`});
+ return item({title:name,sub:`${mark(g.channel,'is-small')}${names[g.channel]} · ${g.units} ${g.units===1?'peça':'peças'}`,value:!g.suggested?'<span class="sales-tag warn">Falta dado</span>':good?`<b class="promo-price">${brl(g.today)}</b>`:`<b class="promo-price">${brl(g.suggested)}</b>`,note:cents(g.leak)?`<span class="sales-negative">vazou ${brl(g.leak)}</span>`:good?'pode manter':'preço sugerido',
+  sheet:`<p class="sheet-pick">${advice(g,target)}</p>${facts([['Plataforma',names[g.channel]],['Peças vendidas',String(g.units)],['Margem no período',pct(g.margin)],['Vazou',brl(g.leak)],[g.today===g.last?'Último preço':'Preço hoje',brl(g.today)],g.now?.off>.005&&['Seu cupom',`tira ${brl(g.now.off)}`],g.suggested&&['Preço sugerido',`<b>${brl(g.suggested)}</b>`],g.listing&&['Anúncio',e(g.listing)]])}`});
 }
 export function leaksView(d){
  if(!d.channels.length)return '';

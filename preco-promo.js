@@ -41,6 +41,6 @@ export function enrich(all,base){
 /** Menor preço com a margem mínima, na Shopee e no TikTok. Se a taxa muda até o fim da campanha, vale o mais alto. */
 export function floorFor(data,channel,cost,until){
  if(!known(data.min_margin)||!known(data.tax)||!known(cost))return null;
- const costs={cost:n(cost),tax:n(data.tax),ads:n((channel==='TIKTOK'?data.tiktok??data.ads:data.ads)||0)},days=[tiers(data.fees,channel),...(until?[tiers(data.fees,channel,until)]:[])].filter(l=>l.length),found=days.map(l=>priceFor(n(data.min_margin),l,costs));
+ const costs={cost:n(cost),tax:n(data.tax),ads:n((channel==='TIKTOK'?data.tiktok??data.ads:data.ads)||0),deals:channel==='TIKTOK'?data.deals:null},days=[tiers(data.fees,channel),...(until?[tiers(data.fees,channel,until)]:[])].filter(l=>l.length),found=days.map(l=>priceFor(n(data.min_margin),l,costs));
  return found.length&&found.every(known)?Math.max(...found):null;
 }

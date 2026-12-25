@@ -40,7 +40,7 @@ export const promoTester=channel=>{state.channel=channel;return '<div id="promo-
 
 export function mountTester(root){
  let data=null;const $=q=>root.querySelector(q),channel=state.channel,of=channel==='TIKTOK'?'do TikTok Shop':'da Shopee',at=channel==='TIKTOK'?'no TikTok Shop':'na Shopee',the=channel==='TIKTOK'?'O TikTok Shop':'A Shopee';
- const costs=cost=>({cost,tax:Number(data.tax),ads:Number((channel==='TIKTOK'?data.tiktok??data.ads:data.ads)||0)}),list=()=>tiers(data.fees,channel);
+ const costs=cost=>({cost,tax:Number(data.tax),ads:Number((channel==='TIKTOK'?data.tiktok??data.ads:data.ads)||0),deals:channel==='TIKTOK'?data.deals:null}),list=()=>tiers(data.fees,channel);
  const nextFees=()=>data.fees.filter(f=>f.channel===channel&&f.valid_from>new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo'}).format(new Date())).map(f=>f.valid_from).sort()[0]||'';
  const signed=v=>`<span class="${v<0?'sales-negative':''}">${brl(v)}</span>`;
  const tag=l=>`<span class="sales-tag ${{Alto:'good','Dá prejuízo':'bad',Baixo:'neutral'}[l]||'warn'}">${{Alto:'Impacto alto',Médio:'Impacto médio',Baixo:'Impacto baixo'}[l]||l}</span>`;
