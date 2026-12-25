@@ -287,3 +287,4 @@ dialog.sheet{margin:0 0 0 auto;width:min(480px,100vw);max-width:none;height:100d
 .sheet-acts{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px}#ops-stock .fold:first-child{border-top:0}
 @media(max-width:760px){.item-act{display:none}}
 .sales-account dd{white-space:nowrap;flex:none}
+.sales-account>.is-strong{font-weight:650}.sales-account>.is-soft{padding:4px 0 4px 14px;border-bottom:0;color:var(--muted);font-size:14px}.sales-account>.is-soft+div:not(.is-soft){border-top:1px solid var(--line)}

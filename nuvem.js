@@ -4,6 +4,7 @@
 import {total,dealsOf} from './dinheiro.js';
 import {receivedBy,extraRate,realOrders,realProducts,explainAudit,adSpend,creditLeft,idleSpend,isSale,sortOut,unitsOf} from './lucro.js';
 import {readSheet} from './leitor.js';
+import {feeParts,ownDiscount} from './conta.js';
 
 const PAGE=1000,CHANNELS=['ML','SHOPEE','TIKTOK'],COMPLETE=['OK','Prejuízo','Abaixo do mínimo'],SETTLED=['Conferido','A receber','Cancelado','Sem extrato'];
 const PENDING=[0,1,3,4,7,8],ORDER='id,numero,situacao,valor,canal,cliente,criado_em,data_limite',EVENT='id,kind,title,body,data,created_at';
@@ -123,9 +124,9 @@ export function createCloud({url,key,domain='notifica.local',fetch=globalThis.fe
 const tiktokPrices=async()=>{const rows=await all('icomm_promotions',mine({select:'promotion_id,listing_id,kind,title,original_price,price,entry_price,stock_min,ends_at,synced_at',channel:'eq.TIKTOK',order:'promotion_id,listing_id'})).catch(()=>[]),own=r=>String(r.kind).startsWith('OWN_');return {offers:rows.filter(r=>!own(r)),deals:dealsOf(rows.filter(own))}};
 const sales={
   async report(p){
-   const [a,b]=period(p),[rows,items,real,gone]=await Promise.all([orderProfit(a,b),itemsOf(a,b),realBase(a,b),all('icomm_orders',mine({select:'channel,external_id,cancel_by,cancel_reason,cancelled_at,paid_at,platform_discount',or:'(status.eq.cancelled,platform_discount.gt.0)',ordered_at:[from(a),until(b)],order:'channel,external_id'})).catch(()=>[])]),why=new Map(gone.map(({channel,external_id,...c})=>[channel+'|'+external_id,c])),orders=realOrders(rows,real),groups=new Map();
+   const [a,b]=period(p),[rows,items,real,gone,fees,{offers}]=await Promise.all([orderProfit(a,b),itemsOf(a,b),realBase(a,b),all('icomm_orders',mine({select:'*',or:'(status.eq.cancelled,channel.eq.TIKTOK)',ordered_at:[from(a),until(b)],order:'channel,external_id'})).catch(()=>[]),all('icomm_channel_fees',mine({select:'*',order:'channel,valid_from.desc,min_price'})).catch(()=>[]),tiktokPrices()]),why=new Map(gone.map(({channel,external_id,cancel_by,cancel_reason,cancelled_at,paid_at,platform_discount=null,seller_discount=null})=>[channel+'|'+external_id,{cancel:{cancel_by,cancel_reason,cancelled_at,paid_at},platform_discount,seller_discount}])),orders=realOrders(rows,real),groups=new Map();
    for(const {channel,external_id,listing_id,sku,title,quantity,unit_price} of items){const k=channel+'|'+external_id;if(!groups.has(k))groups.set(k,[]);groups.get(k).push({listing_id,sku,title,quantity,unit_price})}
-   const full=orders.map(o=>({...o,items:groups.get(o.channel+'|'+o.external_id)||[],platform_discount:why.get(o.channel+'|'+o.external_id)?.platform_discount??null,...(o.status==='cancelled'?{cancel:why.get(o.channel+'|'+o.external_id)||null}:{})})),summary=summarize(orders,idleSpend(orders,real.spend));
+   const full=orders.map(o=>{const w=why.get(o.channel+'|'+o.external_id),x={...o,items:groups.get(o.channel+'|'+o.external_id)||[],platform_discount:w?.platform_discount??null,seller_discount:w?.seller_discount??null,...(o.status==='cancelled'?{cancel:w?.cancel||null}:{})};return {...x,own_discount:ownDiscount(x,offers),fee_parts:feeParts(x,fees)}}),summary=summarize(orders,idleSpend(orders,real.spend));
    summary.units=unitsOf(full);for(const c of summary.channels)c.units=unitsOf(full.filter(o=>o.channel===c.channel));
    return {basis:{extra:real.extra,spending:real.spending,idle:idleSpend(orders,real.spend),credit:real.left,paid:orders.filter(o=>o.fees_origin==='extrato').length,expected:orders.filter(o=>o.fees_origin==='prevista').length},summary,orders:full};
   },

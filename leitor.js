@@ -11,6 +11,7 @@ export const FIELDS={
   unit_price:['Preço de cada peça',false,['preco acordado','deal price','preco unitario de venda do anuncio (brl)','preco unitario','valor unitario']],
   total:['Valor total do item',false,['sku subtotal before discount','subtotal do sku antes do desconto','subtotal do produto','product subtotal','receita por produtos (brl)','valor total']],
   discount:['Desconto dado por você',false,['sku seller discount','desconto do vendedor do sku','desconto do vendedor no sku']],
+  platform_discount:['Desconto pago pela plataforma',false,['sku platform discount','desconto da plataforma do sku','desconto da plataforma no sku']],
   sku:['SKU',false,['seller sku','sku do vendedor','numero de referencia sku','sku reference no.','nº de referencia do sku principal','sku']],
   title:['Nome do produto',false,['product name','nome do produto','titulo do anuncio','produto','descricao']],
   variation:['Variação',false,['variation','nome da variacao','variation name','variacao']],
@@ -189,7 +190,7 @@ export async function readSheet(kind,channel,bytes,mapping,{filename='',period=n
  const column=f=>body.map(r=>cell(r,f)),when=dates(column({orders:'ordered_at',payouts:'released_at',ads:'day'}[kind])),problems=new Map(),problem=(line,why)=>{if(!problems.has(why))problems.set(why,[]);problems.get(why).push(line)};
  let ready=[];
  if(kind==='orders'){
-  const read=Object.fromEntries(['quantity','unit_price','total','discount','refunded'].map(f=>[f,numbers(column(f))])),orders=new Map();
+  const read=Object.fromEntries(['quantity','unit_price','total','discount','platform_discount','refunded'].map(f=>[f,numbers(column(f))])),orders=new Map();
   body.forEach((row,i)=>{
    const line=start+2+i,moment=when(cell(row,'ordered_at')),units=read.quantity(cell(row,'quantity')),id=identity(cell(row,'external_id'));
    if(i===0&&!moment&&units===null)return; // linha de explicação do TikTok
@@ -200,6 +201,7 @@ export async function readSheet(kind,channel,bytes,mapping,{filename='',period=n
    o.status='status' in mapping?orderStatus(cell(row,'status')):'paid';o.refunded=Math.max(o.refunded,Math.abs(read.refunded(cell(row,'refunded'))||0));
    if(o.status==='cancelled'){o.cancel_by??=cancelBy(cell(row,'cancel_by'));o.cancel_reason||=text(cell(row,'cancel_reason'),200);o.cancelled_at??=when(cell(row,'cancelled_at'))}
    const paid=when(cell(row,'paid_at'));if(paid)o.paid_at??=paid;
+   for(const [to,from] of [['seller_discount','discount'],['platform_discount','platform_discount']]){const v=from in mapping?read[from](cell(row,from)):null;if(v!==null)o[to]=round((o[to]||0)+Math.abs(v),2)}
    const title=[text(cell(row,'title')),text(cell(row,'variation'),100)].filter(x=>x&&!['default','padrao'].includes(plain(x))).join(', ').slice(0,500);
    o.items.push({sku:text(cell(row,'sku')),title,quantity:units,unit_price:round(value,6)});
   });

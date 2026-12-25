@@ -16,6 +16,7 @@ import {historyView} from './historico.js';
 import {findLeaks,leaksView,sizeLeaks} from './vazamentos.js';
 import {centralView} from './central.js';
 import {cancelView} from './cancelados.js';
+import {statement} from './conta.js';
 import {mountRecovery} from './campanha-tela.js';
 
 const channelNames={ML:'Mercado Livre',SHOPEE:'Shopee',TIKTOK:'TikTok Shop'};
@@ -143,8 +144,9 @@ function orderSheet(orders){
  return '\ufeff'+[['Pedido','Canal','Data','Produtos','Venda','Taxas','Envio','Custo','Imposto','Anúncios','Lucro','Margem (%)','Situação'],...selectOrders(orders).map(o=>[o.external_id,channelNames[o.channel],date(o.ordered_at),o.items.map(x=>`${whole(x.quantity)}x ${x.title||x.sku}`).join(' | '),n(o.revenue),n(o.fees),n(o.shipping),n(o.cost),n(o.tax_amount),n(o.ads_amount),n(o.profit),n(o.margin,100),o.situation])].map(row=>row.map(cell).join(';')).join('\r\n');
 }
 function account(o){
- const line=(label,value,note='')=>`<div><dt>${label}${note?`<small>${note}</small>`:''}</dt><dd>${value===null?'Falta informar':signed(value)}</dd></div>`,minus=v=>v===null?null:Number(v)?-Number(v):0;
- return `<dl class="sales-account">${line('Venda',o.goods)}${Number(o.refunded)?line('Devolvido',minus(o.refunded)):''}${line('Taxas da plataforma',minus(o.fees),o.fees_origin==='extrato'?'do extrato, com anúncio e afiliado':o.fees_origin==='prevista'?'previsão do TikTok, com anúncio e afiliado':o.fees_origin==='confirmada'?'valor cobrado':o.fees_origin==='estimada'?'estimado pela tabela':'')}${line('Envio',minus(o.shipping))}${line('Custo dos produtos',minus(o.cost))}${line('Imposto',minus(o.tax_amount),o.tax===null?'':pct(o.tax))}${Number(o.ads_amount)?line(o.ads_origin==='media'?'Anúncios e afiliado':'Anúncios',minus(o.ads_amount),{media:'média dos pedidos recentes',gasto:'gasto do período dividido pelas vendas'}[o.ads_origin]||'percentual médio'):''}${line('Lucro',o.profit)}</dl>${Number(o.platform_discount)?`<p class="data-note">O comprador pagou ${brl(Number(o.goods)-Number(o.platform_discount))} pelos produtos. ${brl(o.platform_discount)} do desconto foi pago pela plataforma e não sai do seu lucro.</p>`:''}${fixes[o.situation]||notes[o.situation]?`<p class="data-note">${fixes[o.situation]||notes[o.situation]}</p>`:''}`;
+ const small=r=>[r.rate===undefined||r.rate===null?'':pct(r.rate),r.each?`${whole(r.units)} × ${brl(r.each)}`:'',r.note||''].filter(Boolean).join(', ');
+ const line=r=>`<div class="${r.strong?'is-strong':''}${r.soft?'is-soft':''}"><dt>${r.label}${small(r)?`<small>${small(r)}</small>`:''}</dt><dd>${r.value===null||r.value===undefined?r.missing||'Falta informar':r.soft?brl(r.value):signed(r.value)}</dd></div>`;
+ return `<dl class="sales-account">${statement(o).map(line).join('')}</dl>${fixes[o.situation]||notes[o.situation]?`<p class="data-note">${fixes[o.situation]||notes[o.situation]}</p>`:''}`;
 }
 
 function auditView({summary:s,rows}){
