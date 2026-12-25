@@ -121,9 +121,9 @@ export function createCloud({url,key,domain='notifica.local',fetch=globalThis.fe
  const setup=async()=>{const [costs,fees,params]=await Promise.all([all('icomm_product_costs',mine({select:'*',order:'sku'})),all('icomm_channel_fees',mine({select:'*',order:'channel,valid_from.desc,min_price'})),get('icomm_sales_params',mine({select:'*',order:'valid_from.desc',limit:12}))]);return {costs,fees,params}};
  const sales={
   async report(p){
-   const [a,b]=period(p),[rows,items,real]=await Promise.all([orderProfit(a,b),itemsOf(a,b),realBase(a,b)]),orders=realOrders(rows,real),groups=new Map();
+   const [a,b]=period(p),[rows,items,real,gone]=await Promise.all([orderProfit(a,b),itemsOf(a,b),realBase(a,b),all('icomm_orders',mine({select:'channel,external_id,cancel_by,cancel_reason,cancelled_at,paid_at',status:'eq.cancelled',ordered_at:[from(a),until(b)],order:'channel,external_id'})).catch(()=>[])]),why=new Map(gone.map(({channel,external_id,...c})=>[channel+'|'+external_id,c])),orders=realOrders(rows,real),groups=new Map();
    for(const {channel,external_id,listing_id,sku,title,quantity,unit_price} of items){const k=channel+'|'+external_id;if(!groups.has(k))groups.set(k,[]);groups.get(k).push({listing_id,sku,title,quantity,unit_price})}
-   const full=orders.map(o=>({...o,items:groups.get(o.channel+'|'+o.external_id)||[]})),summary=summarize(orders,idleSpend(orders,real.spend));
+   const full=orders.map(o=>({...o,items:groups.get(o.channel+'|'+o.external_id)||[],...(o.status==='cancelled'?{cancel:why.get(o.channel+'|'+o.external_id)||null}:{})})),summary=summarize(orders,idleSpend(orders,real.spend));
    summary.units=unitsOf(full);for(const c of summary.channels)c.units=unitsOf(full.filter(o=>o.channel===c.channel));
    return {basis:{extra:real.extra,spending:real.spending,idle:idleSpend(orders,real.spend),credit:real.left,paid:orders.filter(o=>o.fees_origin==='extrato').length,expected:orders.filter(o=>o.fees_origin==='prevista').length},summary,orders:full};
   },
@@ -270,8 +270,8 @@ export function createCloud({url,key,domain='notifica.local',fetch=globalThis.fe
    return {...await withMercado([...recent,...open.filter(r=>!known.has(r.id))],ORDER_ML),events,status};
   },
   async stock(){
-   const [status,rows,events,pace,set,named]=await Promise.all([olistStatus(),all('stock',{select:'product_id,sku,nome,disponivel,minimo,level',order:'disponivel,product_id'}),get('events',{select:EVENT,kind:'in.(low,out,restock)',order:'created_at.desc',limit:40}),rpc('icomm_stock_pace',{w:workspace()}),settings(),all('icomm_products',mine({select:'sku,description',deleted_at:'is.null',order:'id'})).catch(()=>[])]),known=new Map(named.map(r=>[r.sku.toLowerCase(),r.description])),sold=new Map(pace.map(r=>[r.sku,r.sold]));
-   return {stock:rows.map(r=>({...r,name:known.get(String(r.sku||'').trim().toLowerCase())||'',sold:sold.get(String(r.sku||'').trim().toLowerCase())??null})),events,settings:set,status};
+   const [status,rows,events,pace,set,named,ads]=await Promise.all([olistStatus(),all('stock',{select:'product_id,sku,nome,disponivel,minimo,level',order:'disponivel,product_id'}),get('events',{select:EVENT,kind:'in.(low,out,restock)',order:'created_at.desc',limit:40}),rpc('icomm_stock_pace',{w:workspace()}),settings(),all('icomm_products',mine({select:'sku,description',deleted_at:'is.null',order:'id'})).catch(()=>[]),all('icomm_listing_stock',mine({select:'listing_id,title,status,reason,available,since,sku,name,stock,live',channel:'eq.ML',status:'eq.paused',order:'listing_id'})).catch(()=>[])]),known=new Map(named.map(r=>[r.sku.toLowerCase(),r.description])),sold=new Map(pace.map(r=>[r.sku,r.sold]));
+   return {stock:rows.map(r=>({...r,name:known.get(String(r.sku||'').trim().toLowerCase())||'',sold:sold.get(String(r.sku||'').trim().toLowerCase())??null})),paused:ads,events,settings:set,status};
   },
   async today(){
    const [status,orders,stock]=await Promise.all([olistStatus(),all('orders',{select:TODAY,situacao:`in.(${PENDING})`,order:'id'}),all('stock',{select:'product_id,level',level:'in.(low,out)',order:'product_id'})]);

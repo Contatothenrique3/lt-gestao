@@ -15,6 +15,7 @@ import {offerFold} from './promo-grupos.js';
 import {historyView} from './historico.js';
 import {findLeaks,leaksView,sizeLeaks} from './vazamentos.js';
 import {centralView} from './central.js';
+import {cancelView} from './cancelados.js';
 import {mountRecovery} from './campanha-tela.js';
 
 const channelNames={ML:'Mercado Livre',SHOPEE:'Shopee',TIKTOK:'TikTok Shop'};
@@ -117,6 +118,7 @@ function reportView({summary:s,orders,basis}){
  <div class="side-by-side">${paceCard(orders)}
  <section class="card"><div class="cardhead"><div><h2>Resultado por canal</h2><p>Toque para ver taxas, envio e custos.</p></div></div>${s.channels.map(c=>fold('canal-'+c.channel,`<span class="fold-main"><b>${brand(c.channel)}</b></span><span class="fold-nums"><span><small>Faturamento</small><b>${brl(c.revenue)}</b></span><span><small>Lucro</small><b>${signed(c.profit)}</b></span><span><small>Margem</small><b>${pct(c.margin)}</b></span></span>`,facts([['Pedidos',c.complete===c.orders?whole(c.orders):`${whole(c.complete)} de ${whole(c.orders)} no lucro`],['Produtos',whole(c.units)],['Taxas',brl(c.fees)],['Envio',brl(c.shipping)],['Custo',brl(c.cost)],['Imposto',brl(c.tax)],['Anúncios',brl(c.ads)]]))).join('')}<details class="fold fold-more fold-note"><summary>Como esta conta é feita</summary><p>Custos e lucro somam só os pedidos com todos os dados.${basisText(basis,s,orders)}</p></details></section></div>
  <div id="sales-mix"></div>
+ ${cancelView(orders,{title:brief,date})}
  <section class="card"><div class="cardhead"><div><h2>Pedidos</h2><p>Toque em um pedido para ver a conta completa.</p></div><button type="button" class="btn small" data-sales-export>${icon('Download')}<span>Baixar planilha</span></button></div>
  <div class="toolbar in-card" id="sales-bar">${searchBox('sales-search','Buscar pedido, produto ou SKU',e(search))}<select id="sales-sort" aria-label="Ordenar pedidos">${Object.entries(sorts).map(([k,[label]])=>`<option value="${k}" ${sort===k?'selected':''}>${label}</option>`).join('')}</select>${count(selectOrders(orders).length,'pedido','pedidos',Boolean(search.trim()||situation))}${clear(Boolean(search.trim()||situation))}</div>
  <div class="sales-filters" role="group" aria-label="Filtrar por situação"><button type="button" class="btn small ${situation?'':'primary'}" aria-pressed="${!situation}" data-sales-situation="">Todos (${orders.length})</button>${Object.entries(s.situations).sort((a,b)=>b[1]-a[1]).map(([k,n])=>`<button type="button" class="btn small ${situation===k?'primary':''}" aria-pressed="${situation===k}" data-sales-situation="${e(k)}">${e(k)} (${n})</button>`).join('')}</div>
@@ -128,7 +130,7 @@ function selectOrders(orders){
  return orders.filter(o=>(!situation||o.situation===situation)&&matches(o)).sort(sorts[sort][1]);
 }
 /** Título curto para a lista: tira o que é igual em todos os anúncios. O nome inteiro fica na janela. */
-export const brief=text=>{const seen=new Set(),t=String(text||'').replace(/\b(jogos? (de )?(cama|len[çc]ol)|com el[áa]stico|c\/ el[áa]stico|malha|100% algod[ãa]o|(com )?\d (fronhas?|pe[çc]as)|fronhas? com z[íi]per|com z[íi]per|e renda|estampado floral|acabamento em renda)(?![\p{L}])/giu,' ').split(/[\s,]+/).filter(w=>{const k=w.toLowerCase();if(!w||w==='-'||seen.has(k))return false;seen.add(k);return true}).join(' ');return t?(/^(casal|queen|solteiro|king)/i.test(t)?'Lençol ':'')+t:String(text||'')};
+export const brief=text=>{const seen=new Set(),t=String(text||'').replace(/\b(jogos? (de )?(cama|len[çc]ol)|com el[áa]stico|c\/ el[áa]stico|malha|100% algod[ãa]o|(com )?\d (fronhas?|pe[çc]as)|fronhas? com z[íi]per|com z[íi]per|e renda|estampado floral|acabamento em renda)(?![\p{L}])/giu,' ').split(/[\s,]+/).filter(w=>{const k=w.toLowerCase();if(!w||w==='-'||seen.has(k))return false;seen.add(k);return true}).join(' ').replace(/(^|\s)(e|em|com|\.)(?=\s+(e|em|com|\.)(\s|$))/gi,'$1').replace(/\s+\.(?=\s|$)|\b(super macio|pr[áa]tico|dur[áa]vel)\.?(?![\p{L}])/giu,' ').replace(/estampado com estampa/i,'estampado').replace(/(casal|queen|king|solteiro)\s+(e|em|com)\s+/i,'$1 ').replace(/\s+\./g,' ').replace(/\s{2,}/g,' ').trim();return t?(/^(casal|queen|solteiro|king)/i.test(t)?'Lençol ':'')+t:String(text||'')};
 function orderRows(orders){
  const shown=selectOrders(orders);
  if(!shown.length)return blank('Nenhum pedido com esses filtros','Mude a busca ou a situação escolhida.','<button type="button" class="btn small" data-sales-clear>Limpar filtros</button>');

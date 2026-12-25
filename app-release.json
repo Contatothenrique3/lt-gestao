@@ -1,5 +1,5 @@
 {
-  "version": "78031aaf0cd3f43d",
+  "version": "2a987cdedf1c3dff",
   "assets": [
     "/",
     "/anuncios.js",
@@ -13,6 +13,7 @@
     "/auth.js",
     "/campanha-tela.js",
     "/campanha.js",
+    "/cancelados.js",
     "/celular.css",
     "/central.js",
     "/concorrentes.js",
@@ -46,6 +47,7 @@
     "/offline-store.js",
     "/operacao.css",
     "/operacao.js",
+    "/pausados.js",
     "/planilhas.js",
     "/preco-promo.js",
     "/preco.js",

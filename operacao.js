@@ -3,6 +3,7 @@ import {request,esc as e,money as brl,numeric} from './api.js';
 import {icon,badge} from './icons.js';
 import {mark,brandTag,codeOf} from './marcas.js';
 import {fold,item,list as items,facts} from './recolher.js';
+import {pausedCard} from './pausados.js';
 import {splitName} from './promo-grupos.js';
 import {count,clear,search as searchBox,toggle,setToggle,sync} from './filtros.js';
 import {openDialog,closeDialog,enter,stagger,animate} from './motion.js';
@@ -103,11 +104,11 @@ function feed(x){
  return `<li class="feed-${e(x.kind)}">${['sale','cancel'].includes(x.kind)?mark(codeOf(channel(d.canal)),'is-mid'):''}<div><strong>${title}</strong>${text?`<p>${e(text)}</p>`:''}</div><div class="ops-side">${amount}<time datetime="${e(x.created_at)}">${dayOf(x.created_at)===dayOf(Date.now())?hour(x.created_at):shortDay(x.created_at)}</time></div></li>`;
 }
 export const minimum=(item,settings)=>settings.use_product_minimum&&Number(item.minimo)>0?Number(item.minimo):Number(settings.low_stock_threshold||0);
-function stockView({stock,events,settings}){
+function stockView({stock,events,settings,paused}){
  const out=stock.filter(i=>i.level==='out').length,low=stock.filter(i=>i.level==='low').length;
  const top=`<div class="metrics ops-three">${metric('Zerados',whole(out),out?'Sem nada para vender':'Nenhum',out?'is-bad':'')}${metric('Estoque baixo',whole(low),'No mínimo ou abaixo')}${metric('Produtos',whole(stock.length),`${whole(stock.reduce((s,i)=>s+Math.max(0,Number(i.disponivel)),0))} unidades disponíveis`)}</div>`;
  if(stockTab==='moves')return top+`<section class="card"><div class="cardhead"><h2>Movimentos recentes</h2></div>${events.length?`<ul class="ops-feed">${events.map(feed).join('')}</ul>`:blank('Nenhum movimento recente','Quando um produto acabar, ficar baixo ou for reposto, aparece aqui.')}</section>`;
- const on=stockOn();return top+`<section class="card"><div class="toolbar in-card" id="ops-bar">${searchBox('ops-search','Buscar por nome ou SKU',e(stockSearch))}${stockTab==='all'?toggle('low','Só estoque baixo',lowOnly):''}${count(stockPick({stock}).length,'produto','produtos',on)}${clear(on)}</div><div id="ops-stock">${stockRows({stock,settings})}</div></section>`;
+ const on=stockOn();return top+pausedCard(paused)+`<section class="card"><div class="toolbar in-card" id="ops-bar">${searchBox('ops-search','Buscar por nome ou SKU',e(stockSearch))}${stockTab==='all'?toggle('low','Só estoque baixo',lowOnly):''}${count(stockPick({stock}).length,'produto','produtos',on)}${clear(on)}</div><div id="ops-stock">${stockRows({stock,settings})}</div></section>`;
 }
 // Ritmo dos últimos 30 dias. Sem venda no período, não há como prever.
 export const daysLeft=i=>Number(i.sold)>0?Math.floor(Math.max(0,Number(i.disponivel))/(Number(i.sold)/30)):null;
@@ -145,7 +146,7 @@ function alertsView({settings:s}){
  const flag=(name,label)=>`<label class="ops-switch"><input type="checkbox" name="${name}" ${s[name]?'checked':''}><span>${label}</span></label>`;
  const input=(name,label,hint='',extra='inputmode="decimal"')=>`<div><label for="ops-${name}">${label}</label><input id="ops-${name}" name="${name}" value="${e(extra.includes('time')?s[name]||'':String(s[name]??'').replace('.',','))}" ${extra}>${hint?`<p class="hint">${hint}</p>`:''}</div>`;
  return `<section class="card cardpad" id="ops-device"><h2>Este aparelho</h2><p class="subtitle" id="ops-device-text">Conferindo…</p><div class="settings-tools"><button type="button" class="btn primary" data-ops-push="subscribe" hidden>${icon('Bell')}<span>Receber avisos aqui</span></button><button type="button" class="btn" data-ops-push="test-push" hidden>Enviar um teste</button><button type="button" class="btn" data-ops-push="unsubscribe" hidden>Parar de receber aqui</button></div></section>
- <form id="ops-alerts" class="card cardpad" novalidate><h2>Avisar quando</h2>${flag('notify_sales','Entrar uma venda')}${flag('notify_cancel','Um pedido for cancelado')}${flag('notify_low_stock','O estoque ficar baixo')}${flag('notify_out_of_stock','O estoque zerar')}${flag('notify_pending','Houver pedidos esperando envio')}${flag('notify_ads_hour','Começar o melhor horário para aumentar a verba, ou uma campanha precisar de atenção')}${flag('notify_low_margin','Uma venda ficar abaixo da margem mínima ou der prejuízo')}${flag('notify_promo_end','Uma promoção ou inscrição estiver acabando (3 dias, 1 dia e 3 horas antes)')}<p class="hint">Faltando 3 horas para o prazo de despacho, o aviso chega separado.</p>
+ <form id="ops-alerts" class="card cardpad" novalidate><h2>Avisar quando</h2>${flag('notify_sales','Entrar uma venda')}${flag('notify_cancel','Um pedido for cancelado')}${flag('notify_low_stock','O estoque ficar baixo')}${flag('notify_out_of_stock','O estoque zerar')}${flag('notify_pending','Houver pedidos esperando envio')}${flag('notify_ads_hour','Começar o melhor horário para aumentar a verba, uma campanha precisar de atenção ou um anúncio pausar com estoque')}${flag('notify_low_margin','Uma venda ficar abaixo da margem mínima ou der prejuízo')}${flag('notify_promo_end','Uma promoção ou inscrição estiver acabando (3 dias, 1 dia e 3 horas antes)')}<p class="hint">Faltando 3 horas para o prazo de despacho, o aviso chega separado.</p>
  <hr class="divider"><div class="formgrid">${input('pending_remind_hours','Resumo dos pendentes a cada (horas)')}${input('min_sale_value','Avisar vendas a partir de (R$)')}${input('low_stock_threshold','Estoque baixo com até (unidades)','Vale para produtos sem mínimo cadastrado na Olist.')}<div class="full">${flag('use_product_minimum','Usar o estoque mínimo cadastrado em cada produto')}</div>${input('quiet_start','Silêncio das','','type="time"')}${input('quiet_end','Silêncio até','Nesse horário os avisos chegam sem som.','type="time"')}</div><p class="sales-error" role="alert" hidden></p><div class="formactions"><button class="btn primary">Salvar avisos</button></div></form>`;
 }
 

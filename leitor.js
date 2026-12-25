@@ -16,6 +16,10 @@ export const FIELDS={
   variation:['Variação',false,['variation','nome da variacao','variation name','variacao']],
   status:['Situação',false,['order status','status do pedido','estado','situacao','status']],
   refunded:['Valor devolvido no pedido',false,['order refund amount','valor do reembolso do pedido','valor reembolsado']],
+  cancel_by:['Quem cancelou',false,['cancel by','cancelado por']],
+  cancel_reason:['Motivo do cancelamento',false,['cancel reason','motivo do cancelamento','cancelar motivo','razao do cancelamento']],
+  cancelled_at:['Data do cancelamento',false,['cancelled time','canceled time','data do cancelamento','hora do cancelamento']],
+  paid_at:['Data do pagamento',false,['paid time','hora do pagamento do pedido','data do pagamento','horario de pagamento']],
  },
  payouts:{
   released_at:['Data do repasse',true,['order settled time(utc)','order settled time','data de conclusao do pagamento','payout completed date','data de liquidacao do pedido','data do repasse','data do demonstrativo','data de liberacao do dinheiro (date)','statement date','data']],
@@ -149,6 +153,7 @@ function identity(v){
  const t=String(v??'').trim().replace(/^'+|'+$/g,'');if(/^\d[.,]\d+E\+\d+$/i.test(t))fail(lost);return t.replace(/^#+/,'').slice(0,100);
 }
 const orderStatus=v=>{const t=plain(v);return t.includes('cancel')?'cancelled':['unpaid','nao pago','a pagar','aguardando pagamento','pagamento pendente'].some(x=>t.includes(x))?'pending':'paid'};
+const cancelBy=v=>{const t=plain(v);return !t?null:/user|buyer|comprador|cliente/.test(t)?'buyer':/seller|vendedor|loja/.test(t)?'seller':'platform'};
 const payoutKind=(v,order)=>{const t=plain(v);for(const [kind,words] of [['refund',['refund','reembolso','devolu','estorno']],['ads',['ads','anuncio','gmv','publicidade']],['adjustment',['adjust','ajuste','compensa']],['sale',['order','pedido','venda','pagamento']]])if(words.some(w=>t.includes(w)))return kind;return order?'sale':'other'};
 const adStatus=v=>{const t=plain(v);return t.includes('paus')?'paused':['encerr','finaliz','conclu','ended','expir','stopp','inativ','closed'].some(x=>t.includes(x))?'ended':'active'};
 const isoDay=(y,m,d)=>{const t=new Date(Date.UTC(y,m-1,d));return t.getUTCFullYear()===y&&t.getUTCMonth()===m-1&&t.getUTCDate()===d?`${y}-${two(m)}-${two(d)}`:null};
@@ -193,6 +198,8 @@ export async function readSheet(kind,channel,bytes,mapping,{filename='',period=n
    if(value===null||value<0)return problem(line,'sem preço');
    if(!orders.has(id))orders.set(id,{external_id:id,status:'paid',ordered_at:moment,refunded:0,items:[]});const o=orders.get(id);
    o.status='status' in mapping?orderStatus(cell(row,'status')):'paid';o.refunded=Math.max(o.refunded,Math.abs(read.refunded(cell(row,'refunded'))||0));
+   if(o.status==='cancelled'){o.cancel_by??=cancelBy(cell(row,'cancel_by'));o.cancel_reason||=text(cell(row,'cancel_reason'),200);o.cancelled_at??=when(cell(row,'cancelled_at'))}
+   const paid=when(cell(row,'paid_at'));if(paid)o.paid_at??=paid;
    const title=[text(cell(row,'title')),text(cell(row,'variation'),100)].filter(x=>x&&!['default','padrao'].includes(plain(x))).join(', ').slice(0,500);
    o.items.push({sku:text(cell(row,'sku')),title,quantity:units,unit_price:round(value,6)});
   });
