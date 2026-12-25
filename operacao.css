@@ -35,3 +35,4 @@ tr.is-saved{animation:saved 1.8s ease-out}@keyframes saved{0%,35%{background:var
 :is(#orders-view,#stock-view)>.ops-status{margin-top:0}
 @media(min-width:761px){#orders-view table{table-layout:fixed;min-width:860px}#orders-view th:nth-child(1){width:13%}#orders-view th:nth-child(2){width:15%}#orders-view th:nth-child(3){width:22%}#orders-view th:nth-child(4){width:20%}}
 @media(max-width:760px){tr.ops-late td:first-child,tr.ops-today td:first-child{box-shadow:none}tr.ops-late{box-shadow:inset 4px 0 var(--loss)}tr.ops-today{box-shadow:inset 4px 0 #dcb74c}}
+#ops-sound .fold{margin-top:18px}#ops-sound .fold>summary,#ops-sound .fold-body{padding-left:0}#ops-sound .fold-body{padding-right:0}#ops-sound .fold-body p{margin:0 0 12px}

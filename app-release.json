@@ -1,5 +1,5 @@
 {
-  "version": "6e68256bbb0dc279",
+  "version": "14c06813b0d93b19",
   "assets": [
     "/",
     "/anuncios.js",
@@ -61,6 +61,8 @@
     "/sales.js",
     "/skus.css",
     "/skus.js",
+    "/som.js",
+    "/sons/dinheiro.mp3",
     "/tema.js",
     "/ticket.js",
     "/vazamentos.js",

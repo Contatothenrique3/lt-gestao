@@ -3,6 +3,8 @@ import {quick,sectionOf} from './nav.js';
 import {esc,date} from './api.js';
 import {openDialog,closeDialog,showToast} from './motion.js';
 import {readSnapshot} from './offline-store.js';
+import {mountSound} from './som.js';
+mountSound();
 
 const main=document.querySelector('#main');
 let cloudMode=false;

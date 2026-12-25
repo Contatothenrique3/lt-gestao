@@ -4,6 +4,7 @@ import {icon,badge} from './icons.js';
 import {mark,brandTag,codeOf} from './marcas.js';
 import {fold,item,list as items,facts} from './recolher.js';
 import {pausedCard} from './pausados.js';
+import {soundOn,setSound,playSale,soundFile} from './som.js';
 import {splitName} from './promo-grupos.js';
 import {count,clear,search as searchBox,toggle,setToggle,sync} from './filtros.js';
 import {openDialog,closeDialog,enter,stagger,animate} from './motion.js';
@@ -146,6 +147,8 @@ function alertsView({settings:s}){
  const flag=(name,label)=>`<label class="ops-switch"><input type="checkbox" name="${name}" ${s[name]?'checked':''}><span>${label}</span></label>`;
  const input=(name,label,hint='',extra='inputmode="decimal"')=>`<div><label for="ops-${name}">${label}</label><input id="ops-${name}" name="${name}" value="${e(extra.includes('time')?s[name]||'':String(s[name]??'').replace('.',','))}" ${extra}>${hint?`<p class="hint">${hint}</p>`:''}</div>`;
  return `<section class="card cardpad" id="ops-device"><h2>Este aparelho</h2><p class="subtitle" id="ops-device-text">Conferindo…</p><div class="settings-tools"><button type="button" class="btn primary" data-ops-push="subscribe" hidden>${icon('Bell')}<span>Receber avisos aqui</span></button><button type="button" class="btn" data-ops-push="test-push" hidden>Enviar um teste</button><button type="button" class="btn" data-ops-push="unsubscribe" hidden>Parar de receber aqui</button></div></section>
+ <section class="card cardpad" id="ops-sound"><h2>Som de venda</h2><label class="ops-switch"><input type="checkbox" id="sale-sound" ${soundOn()?'checked':''}><span>Tocar som de dinheiro quando entrar uma venda</span></label><p class="hint">Vale para este aparelho, com o LT Gestão aberto.</p><div class="settings-tools"><button type="button" class="btn" data-sale-sound>${icon('Bell')}<span>Ouvir o som</span></button></div>
+ ${fold('som-fechado','<span class="fold-main"><b>Com o aplicativo fechado</b></span>',`<p>Fechado, quem escolhe o som é o aparelho.</p><p><b>Android:</b> baixe o som. Depois segure um aviso do LT Gestão, abra as configurações dele e troque o som por esse arquivo. Os nomes mudam conforme o celular. O som passa a valer para todos os avisos do LT Gestão.</p><p><b>iPhone:</b> não permite trocar. Toca o som normal de aviso.</p><a class="btn" href="${soundFile}" download="dinheiro.mp3">Baixar o som</a>`)}</section>
  <form id="ops-alerts" class="card cardpad" novalidate><h2>Avisar quando</h2>${flag('notify_sales','Entrar uma venda')}${flag('notify_cancel','Um pedido for cancelado')}${flag('notify_low_stock','O estoque ficar baixo')}${flag('notify_out_of_stock','O estoque zerar')}${flag('notify_pending','Houver pedidos esperando envio')}${flag('notify_ads_hour','Começar o melhor horário para aumentar a verba, uma campanha precisar de atenção ou um anúncio pausar com estoque')}${flag('notify_low_margin','Uma venda ficar abaixo da margem mínima ou der prejuízo')}${flag('notify_promo_end','Uma promoção ou inscrição estiver acabando (3 dias, 1 dia e 3 horas antes)')}<p class="hint">Faltando 3 horas para o prazo de despacho, o aviso chega separado.</p>
  <hr class="divider"><div class="formgrid">${input('pending_remind_hours','Resumo dos pendentes a cada (horas)')}${input('min_sale_value','Avisar vendas a partir de (R$)')}${input('low_stock_threshold','Estoque baixo com até (unidades)','Vale para produtos sem mínimo cadastrado na Olist.')}<div class="full">${flag('use_product_minimum','Usar o estoque mínimo cadastrado em cada produto')}</div>${input('quiet_start','Silêncio das','','type="time"')}${input('quiet_end','Silêncio até','Nesse horário os avisos chegam sem som.','type="time"')}</div><p class="sales-error" role="alert" hidden></p><div class="formactions"><button class="btn primary">Salvar avisos</button></div></form>`;
 }
@@ -261,6 +264,8 @@ export function mountAlerts(root,toast){
    await showDevice(root);
   }catch(error){toast(error.message,true)}finally{button.disabled=false}
  });
+ root.addEventListener('change',event=>{if(event.target.id==='sale-sound'){setSound(event.target.checked);toast(event.target.checked?'Som de venda ligado neste aparelho.':'Som de venda desligado neste aparelho.')}});
+ root.addEventListener('click',async event=>{if(event.target.closest('[data-sale-sound]')&&!await playSale())toast('O som não tocou. Confira o volume e tente de novo.',true)});
  root.addEventListener('input',event=>{const f=event.target.closest('#ops-alerts');if(f)f.querySelector('.sales-error').hidden=true});
  root.addEventListener('submit',async event=>{
   event.preventDefault();event.stopPropagation();const f=event.target,button=f.querySelector('button'),box=f.querySelector('.sales-error'),body={};if(button.disabled)return;
