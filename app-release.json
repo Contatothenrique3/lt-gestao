@@ -1,5 +1,5 @@
 {
-  "version": "14c06813b0d93b19",
+  "version": "54437eb92ccf8fea",
   "assets": [
     "/",
     "/anuncios.js",
@@ -15,6 +15,7 @@
     "/campanha.js",
     "/cancelados.js",
     "/celular.css",
+    "/central-tiktok.js",
     "/central.js",
     "/concorrentes.js",
     "/cores.css",

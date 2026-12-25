@@ -15,7 +15,7 @@ export function facts(row,base){
  return {state:'',name,sku,kind:own?.kind||'',list:steps(like),until:like.freight_until?n(like.freight_until):Infinity,costs:{cost:n(product.cost),tax:n(base.tax),ads:n(base.ads)}};
 }
 /** O melhor preço até o limite. Logo acima de uma faixa o envio sobe, então um centavo antes dela pode render mais. */
-function best(limit,target,list,costs){
+export function best(limit,target,list,costs){
  return [limit,...list.map(t=>Math.round(t.min*100-1)/100).filter(p=>p>0&&p<limit)].map(p=>account(p,list,costs)).filter(a=>a&&a.margin>=target-1e-9).sort((a,b)=>b.profit-a.profit||a.price-b.price)[0]||null;
 }
 /** active: preço que o comprador já encontra hoje. */

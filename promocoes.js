@@ -4,6 +4,7 @@ import {tiers,account} from './preco.js';
 import {floorFor} from './preco-promo.js';
 import {fold,item,list as rowsOf,facts} from './recolher.js';
 import {join,colorsOf,colorList} from './promo-grupos.js';
+import {offersOf,tiktokList,tiktokTags} from './central-tiktok.js';
 
 const plain=v=>String(v??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
 const typed=text=>{const t=String(text??'').trim().replace(/^R\$\s*/,'');if(!t)return null;const v=Number(numeric(t));return Number.isFinite(v)?v:NaN};
@@ -28,6 +29,11 @@ export function campaignLevel(today,list,costs,c){
  const shown=1-(1-seller)*(1-Number(c.platform_min||0)),times=promo.profit>0&&now.profit>0?now.profit/promo.profit:null;
  const level=promo.profit<=0?'Dá prejuízo':(times??0)<=1.25&&shown>=.1-1e-9?'Alto':(times??0)<=1.6&&shown>=.05-1e-9?'Médio':'Baixo';
  return {price:promo.price,now:now.profit,profit:promo.profit,shown,times,level};
+}
+/** Preço de hoje lido no TikTok Shop. O da última venda pode vir com cupom, que não é o preço do produto. */
+export function realPrices({recent,offers=[]}){
+ const others=recent.filter(r=>r.channel!=='TIKTOK'),sold=new Map(recent.filter(r=>r.channel==='TIKTOK').map(r=>[plain(r.sku),r])),now=new Map(offers.map(o=>[plain(o.listing_id),o]));
+ return now.size?[...others,...[...now].map(([k,o])=>({units:0,title:o.title||o.listing_id,...sold.get(k),channel:'TIKTOK',sku:o.listing_id,price:Number(o.price)}))]:recent;
 }
 const state={channel:'SHOPEE',product:'',cost:'',today:'',promo:''};
 export const promoTester=channel=>{state.channel=channel;return '<div id="promo-test"><section class="card cardpad" role="status">Buscando custos e taxas…</section></div>'};
@@ -77,7 +83,9 @@ export function mountTester(root){
   const rank=c=>c.kind==='price'&&c.eligible?0:c.kind==='content'&&c.eligible!==false?1:c.kind==='continuous'?2:3;
   const can=c=>c.eligible===false?['bad','Sua loja não pode']:c.kind==='content'?['neutral','Convite: conteúdo']:c.eligible?['good','Sua loja pode participar']:['warn','Não conferido'];
   const ready=data.tax!==null&&data.tax!==undefined&&list().length;
+  const offered=c=>channel==='TIKTOK'?offersOf(data.offers||[],c,data):[];
   const products=c=>{
+   const own=offered(c);if(own.length)return tiktokList(own,c);
    if(c.kind!=='price'||c.eligible===false)return '';
    if(!ready)return `<p class="data-note">Para ver o nível de impacto de cada produto, informe o imposto e as taxas ${of} em Custos e taxas.</p>`;
    const bySku=new Map(data.costs.map(x=>[plain(x.sku),x])),rows=data.recent.filter(r=>r.channel===channel).map(r=>{const k=bySku.get(plain(r.sku));return {...r,title:k?.description||r.title,result:k&&k.cost!==null?campaignLevel(Number(r.price),list(),costs(Number(k.cost)),c):null,floor:k&&k.cost!==null?floorFor(data,channel,Number(k.cost),c.sale_end?new Date(Date.parse(c.sale_end)-108e5).toISOString().slice(0,10):''):null}}).sort((a,b)=>b.units-a.units);
@@ -86,7 +94,7 @@ export function mountTester(root){
     return item({title:e(g.name),sub:[colorsOf(g),`hoje ${brl(r.price)}`].filter(Boolean).join(' · '),value:!x?'<span class="sales-tag warn">Sem custo</span>':no?'<span class="sales-tag bad">Não entre</span>':`<b class="promo-price">${brl(x.price)}</b>`,note:r.floor?`mínimo ${brl(r.floor)}`:'',
      sheet:`${x?`<p class="sheet-pick">${no?`<span class="sales-tag bad">Não entre</span> A campanha pede ${brl(x.price)}, abaixo do seu mínimo.`:`Coloque <b class="promo-price">${brl(x.price)}</b>`}</p>${facts([r.floor&&['Nunca abaixo de',`<b>${brl(r.floor)}</b>`],['Sobra por peça',signed(x.profit)],['Sobra hoje',brl(x.now)],['Preço hoje',brl(r.price)],['Cliente vê',`${percent(x.shown)} de desconto ou mais`],['Impacto',tag(x.level)]])}`:'<p>Informe o custo em Custos e taxas.</p>'}${colorList(g)}`})}),6,'produtos');
   };
-  return `<div class="central-bar"><h2>Campanhas abertas</h2></div>${mine.sort((a,b)=>rank(a)-rank(b)).map((c,i)=>{const [tone,label]=can(c);return fold('campanha-'+c.campaign_id,`<span class="fold-main"><b>${e(c.name)}</b><small>${c.sale_start?`Vale de ${when(c.sale_start).slice(0,5)} a ${when(c.sale_end).slice(0,5)}`:e(c.event||'')}${c.register_until?` · <b>${left(c.register_until)} para entrar</b>`:''}</small></span><span class="fold-tags"><span class="sales-tag ${tone}">${label}</span></span>`,`${products(c)}
+  return `<div class="central-bar"><h2>Campanhas abertas</h2></div>${mine.sort((a,b)=>rank(a)-rank(b)).map((c,i)=>{const [tone,label]=can(c);return fold('campanha-'+c.campaign_id,`<span class="fold-main"><b>${e(c.name)}</b><small>${c.sale_start?`Vale de ${when(c.sale_start).slice(0,5)} a ${when(c.sale_end).slice(0,5)}`:e(c.event||'')}${c.register_until?` · <b>${left(c.register_until)} para entrar</b>`:''}</small></span><span class="fold-tags">${tiktokTags(offered(c))}<span class="sales-tag ${tone}">${label}</span></span>`,`${products(c)}
    <details class="fold fold-more"${c.kind==='price'&&c.eligible!==false?'':' open'}><summary>Regras da campanha</summary><dl class="promo-compare">${c.register_until?`<div><dt>Inscrição até</dt><dd>${when(c.register_until)}</dd><dd class="campaign-small">${left(c.register_until)}</dd></div>`:''}${c.seller_discount!==null&&c.seller_discount!==undefined?`<div><dt>Você baixa</dt><dd>${c.seller_discount>0?`${percent(c.seller_discount)} ou mais`:'Nada'}</dd></div>`:''}${c.platform_min!==null&&c.platform_min!==undefined?`<div><dt>${channel==='TIKTOK'?'O TikTok':'A plataforma'} paga</dt><dd>cupom de ${percent(c.platform_min)}${c.platform_max>c.platform_min?` a ${percent(c.platform_max)}`:''}</dd></div>`:''}</dl>
    ${c.eligibility?`<p><b>${c.eligible===false?'Por que não':'Condição'}:</b> ${e(c.eligibility)}</p>`:''}${c.asks?`<p><b>O que pede:</b> ${e(c.asks)}</p>`:''}${c.gives?`<p><b>O que você ganha:</b> ${e(c.gives)}</p>`:''}${c.url?`<p><a href="${e(c.url)}" target="_blank" rel="noopener noreferrer">Abrir na Central ${of}</a></p>`:''}</details>`,i===0&&c.kind==='price','card')}).join('')}`;
  }
@@ -101,5 +109,5 @@ export function mountTester(root){
  root.addEventListener('submit',event=>{event.preventDefault();event.stopPropagation()});
  root.addEventListener('input',event=>{event.stopPropagation();const x=event.target;state[x.name]=x.value;if(x.name==='product')choose(x.value);result()});
  root.addEventListener('click',event=>{const pick=event.target.closest('[data-promo-pick]');if(!pick)return;$('#promo-form').closest('details').open=true;state.product=pick.dataset.promoPick;state.promo='';state.cost='';$('#promo-product').value=state.product;$('#promo-promo').value='';choose(state.product,Number(pick.dataset.price));result();const reduced=matchMedia('(prefers-reduced-motion:reduce)').matches;$('#promo-form').scrollIntoView({behavior:reduced?'auto':'smooth',block:'center'});$('#promo-promo').focus({preventScroll:true})});
- request('sales/pricing').then(r=>{if(!root.isConnected)return;data={recent:[],campaigns:[],...r};paint()}).catch(error=>{if(root.isConnected)root.innerHTML=`<div class="errorbox sales-retry" role="alert"><p>${e(error.message)}</p><button type="button" class="btn small" data-sales-retry>Tentar de novo</button></div>`});
+ request('sales/pricing').then(r=>{if(!root.isConnected)return;data={recent:[],campaigns:[],...r};if(channel==='TIKTOK')data.recent=realPrices(data);paint()}).catch(error=>{if(root.isConnected)root.innerHTML=`<div class="errorbox sales-retry" role="alert"><p>${e(error.message)}</p><button type="button" class="btn small" data-sales-retry>Tentar de novo</button></div>`});
 }
