@@ -286,3 +286,4 @@ dialog.sheet{margin:0 0 0 auto;width:min(480px,100vw);max-width:none;height:100d
 .item:has(>.item-act){display:flex;align-items:center}.item:has(>.item-act)>.item-open{flex:1;width:auto;min-width:0}.item-act{flex:none;min-height:44px;margin-right:12px;padding:0 10px}.item-ask{margin:0 18px 14px}.item.is-saved{animation:saved 1.8s ease-out}.item-side .sales-tag{margin-top:2px}
 .sheet-acts{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px}#ops-stock .fold:first-child{border-top:0}
 @media(max-width:760px){.item-act{display:none}}
+.sales-account dd{white-space:nowrap;flex:none}
