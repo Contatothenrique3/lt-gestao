@@ -1,5 +1,5 @@
 {
-  "version": "1e312ee0e5259d3b",
+  "version": "67252bb8260dea84",
   "assets": [
     "/",
     "/anuncios.js",
@@ -11,6 +11,7 @@
     "/app.js",
     "/auth.css",
     "/auth.js",
+    "/caixa.js",
     "/campanha-tela.js",
     "/campanha.js",
     "/cancelados.js",

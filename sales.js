@@ -17,10 +17,11 @@ import {findLeaks,leaksView,sizeLeaks} from './vazamentos.js';
 import {centralView} from './central.js';
 import {cancelView} from './cancelados.js';
 import {statement} from './conta.js';
+import {cashFlow,cashView} from './caixa.js';
 import {mountRecovery} from './campanha-tela.js';
 
 const channelNames={ML:'Mercado Livre',SHOPEE:'Shopee',TIKTOK:'TikTok Shop'};
-const tabs=[['report','Vendas'],['products','Produtos'],['audit','Auditoria'],['ads','Resultados'],['recovery','Recuperar campanhas'],['center','Central de promoções'],['promotions','Impacto no lucro'],['setup','Custos e taxas'],['connections','Conexões']];
+const tabs=[['report','Vendas'],['products','Produtos'],['cash','Depósitos'],['audit','Auditoria'],['ads','Resultados'],['recovery','Recuperar campanhas'],['center','Central de promoções'],['promotions','Impacto no lucro'],['setup','Custos e taxas'],['connections','Conexões']];
 const tones={OK:'good',Conferido:'good','Dá lucro':'good',Prejuízo:'bad','Recebido a menos':'bad','Repasse atrasado':'bad','Dá prejuízo':'bad','Gastou sem vender':'bad','Cancelado com custo':'bad',Cancelado:'neutral','A receber':'neutral','Sem extrato':'neutral','Sem gasto':'neutral','Aguardando pagamento':'neutral',Repetido:'neutral',Amostra:'neutral',Alto:'good',Baixo:'neutral'};
 const fixes={'Sem custo':'Informe o custo em Custos e taxas.','Sem imposto':'Informe o imposto em Custos e taxas.','Sem taxa':'Preencha as taxas do canal em Custos e taxas.','Sem envio':'O custo de envio do Mercado Livre ainda não chegou.','Sem valor':'O pedido chegou com valor zero.','Sem itens':'O pedido chegou sem produtos.'};
 const notes={Amostra:'Peça enviada de graça a um criador. Não conta como venda, mas o custo sai do lucro.','Aguardando pagamento':'O comprador ainda não pagou. Só entra nas vendas depois do pagamento.',Repetido:'É a mesma amostra que já veio do TikTok. Fica fora da conta.'};
@@ -40,6 +41,7 @@ const goTo=(id,label)=>`<button type="button" class="btn small" data-sales-tab="
 const help={
  report:[['Faturamento','Soma dos pedidos válidos, sem os cancelados, os não pagos e o valor devolvido.'],['Ticket por compra e por produto','Faturamento dividido pelas compras e pelos produtos. Uma compra pode levar vários produtos, por isso o ticket por produto compara melhor as plataformas.'],['Lucro','Venda menos taxas, envio, custo do produto, anúncios e imposto. Quando a plataforma já pagou, vale o valor do extrato.'],['Margem','De cada R$ 100 vendidos, quanto sobra.'],['Markup','De cada R$ 100 gastos com o produto, quanto volta de lucro.'],['Prejuízo','O pedido custou mais do que rendeu.'],['Abaixo do mínimo','Deu lucro, mas menos do que a margem mínima que você definiu.']],
  products:[['Carro-chefe','Os produtos que, somados, trazem 80% das suas vendas. São os que não podem faltar no estoque.'],['Lucro por peça','Quanto sobra em cada unidade vendida, depois de tudo pago.'],['Sem lucro','Nenhum pedido do produto tem custo, taxa, envio e imposto completos.']],
+ cash:[['Já caiu na conta','Dinheiro que a plataforma já depositou. Vem sem as taxas, mas ainda paga o produto e o imposto.'],['Próximo depósito','Já foi liberado pela plataforma e sai no próximo pagamento.'],['Em espera','Vendas que a plataforma ainda não liberou, quase sempre por causa da entrega.'],['Lucro','O que sobra do dinheiro depois de pagar produto, amostras, imposto e anúncios.']],
  audit:[['Vazou','O que faltou para cada venda deixar a margem mínima, mais as amostras e o anúncio que você pagou sem retorno.'],['Preço sugerido','O menor preço com final ,90 que deixa a margem mínima, com o custo e as taxas de hoje.'],['Esperado','O que a plataforma deveria pagar: venda menos taxas e envio.'],['Recebido','O que entrou no extrato da plataforma.'],['Recebido a menos','Faltou dinheiro acima da diferença que você aceita.'],['Sem extrato','A plataforma ainda não mandou extrato para o sistema. Não dá para conferir quanto foi recebido.'],['Repasse sem pedido','Houve pagamento, mas o pedido não está no sistema.'],['Conferência','Use Contestado ao abrir um chamado, Resolvido quando a plataforma pagar e Aceito quando decidir não cobrar.']],
  recovery:[['Ganhas','De todas as vezes em que o anúncio podia aparecer, em quantas ele apareceu.'],['Perdidas por orçamento','O dinheiro do dia acabou e o anúncio parou de aparecer.'],['Perdidas por classificação','O Mercado Livre preferiu mostrar outro vendedor. Melhora com promoção, preço, estoque e ROAS objetivo menor.'],['ROAS objetivo','Quanto você pede de volta para cada R$ 1. Quanto maior, menos o anúncio aparece.'],['Em aprendizagem','Cerca de 7 dias em que o Mercado Livre se ajusta depois de uma mudança.']],
  ads:[['ACOS','De cada R$ 100 vendidos pelo anúncio, quanto foi gasto nele.'],['ACOS máximo','Até onde o gasto pode ir sem a campanha dar prejuízo.'],['ROAS','Quanto voltou em vendas para cada R$ 1 investido.'],['Lucro a confirmar','A plataforma soma vendas que aconteceriam sem anúncio.'],['Melhor horário','As 3 horas seguidas com mais vendas nos últimos 60 dias. Com 14 dias de anúncios lidos, passa a valer o maior retorno por real investido.']],
@@ -54,14 +56,14 @@ const sorts={recent:['Mais recentes',(a,b)=>b.ordered_at.localeCompare(a.ordered
 const remember=(key,value)=>{try{if(value===undefined)return localStorage.getItem('icomm-sales-'+key);localStorage.setItem('icomm-sales-'+key,value)}catch{return null}};
 const plain=v=>String(v??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
 const clock=()=>new Intl.DateTimeFormat('pt-BR',{timeZone:'America/Sao_Paulo',hour:'2-digit',minute:'2-digit'}).format(new Date());
-const dated=id=>!['setup','connections','promotions','center','recovery'].includes(id);
+const dated=id=>!['cash','setup','connections','promotions','center','recovery'].includes(id);
 const presets=['0','ontem','6','29','89'],savedPreset=remember('days'),savedTab=remember('tab');
 /** Datas de cada período rápido; "ontem" é um dia só, já fechado. */
 export const presetSpan=(id,ago=daysAgo)=>id==='ontem'?{from:ago(1),to:ago(1)}:{from:ago(Number(id)),to:ago(0)};
 let preset=presets.includes(savedPreset)?savedPreset:'29';
 const period=presetSpan(preset);
 // Cada tela do menu mostra só as suas áreas.
-const areas={sales:['report','products','audit','setup'],ads:['ads','recovery'],promos:['center','promotions'],connections:['connections']};
+const areas={sales:['report','products','cash','audit','setup'],ads:['ads','recovery'],promos:['center','promotions'],connections:['connections']};
 const titles={sales:['Financeiro','Quanto sobra de cada pedido, se o repasse veio certo e o custo de cada produto.'],ads:['Anúncios','Quanto cada campanha gastou, quanto trouxe e o melhor horário para aumentar a verba.'],promos:['Promoções','O que as plataformas oferecem para a sua conta e o que vale a pena.'],connections:['Integrações','As contas ligadas ao LT Gestão e as planilhas enviadas.']};
 const areaOf=id=>Object.keys(areas).find(a=>areas[a].includes(id));
 let area='sales';
@@ -253,7 +255,7 @@ if(returned){tab='connections';history.replaceState(null,'',location.pathname+lo
 
 export function mountSales(root,toast){
  const $=q=>root.querySelector(q),content=$('#sales-content'),form=$('#sales-period'),status=$('#sales-status');
- const views={report:reportView,products:d=>productsView(d,{metric,blank,goTo}),audit:auditView,ads:adsView,recovery:()=>'<div id="ad-recovery"></div>',promotions:promotionsView,center:d=>centralView(d,central,{metric,blank,goTo}),setup:setupView,connections:connectionsView};
+ const views={report:reportView,products:d=>productsView(d,{metric,blank,goTo}),cash:d=>cashView(cashFlow(d.orders,d.lines,daysAgo(0),d.idle),{metric,blank}),audit:auditView,ads:adsView,recovery:()=>'<div id="ad-recovery"></div>',promotions:promotionsView,center:d=>centralView(d,central,{metric,blank,goTo}),setup:setupView,connections:connectionsView};
  let leaving=null,failed=false;
  const paint=()=>{if(!data)return;content.innerHTML=views[tab](data);if(tab==='connections'){mountSheets($('#sales-sheets'),toast);showOlist($('#olist-card'))}if(tab==='promotions'&&promoChannel!=='ML')mountTester($('#promo-test'));if(tab==='setup'){const mine=data,box=$('#setup-history'),none='<p class="data-note">Nenhuma mudança registrada ainda.</p>';request('sales/changes').then(r=>{if(data===mine)box.innerHTML=historyView(r.rows)||none}).catch(()=>{if(data===mine)box.innerHTML='<p class="data-note">Não foi possível buscar as mudanças.</p>'})}if(tab==='recovery'){const mine=data;mountRecovery($('#ad-recovery'),toast,()=>data===mine,mine)}if(tab==='audit'){const mine=data;showLeaks(root,mine,()=>data===mine)}if(tab==='report'&&data.orders.length){const mine=data;compare(root,data.summary,()=>data===mine);showMix(root,mine,()=>data===mine)}};
  listenProducts(root,()=>data.rows);

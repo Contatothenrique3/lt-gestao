@@ -299,3 +299,4 @@ dialog.sheet{margin:0 0 0 auto;width:min(480px,100vw);max-width:none;height:100d
 @media(max-width:1240px){.home-grid:has(>.fold){grid-template-columns:minmax(0,1fr)}}
 @media(max-width:760px){.parts-bar{margin-right:-16px;padding-right:16px;-webkit-mask:linear-gradient(90deg,#000 calc(100% - 28px),#0000);mask:linear-gradient(90deg,#000 calc(100% - 28px),#0000)}.parts-bar button{padding:0 14px}}
 @media print{.parts-bar{display:none}}
+.cash-three{grid-template-columns:repeat(3,minmax(0,1fr))}@media(max-width:760px){.cash-three{grid-template-columns:repeat(2,minmax(0,1fr))}.cash-three>:last-child{grid-column:1/-1}}

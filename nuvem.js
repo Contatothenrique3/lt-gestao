@@ -138,6 +138,11 @@ const sales={
    summary.units=unitsOf(full);for(const c of summary.channels)c.units=unitsOf(full.filter(o=>o.channel===c.channel));
    return {basis:{extra:real.extra,spending:real.spending,idle:idleSpend(orders,real.spend),credit:real.left,paid:orders.filter(o=>o.fees_origin==='extrato').length,expected:orders.filter(o=>o.fees_origin==='prevista').length},summary,orders:await numbered(full,a,b)};
   },
+  /** Todas as vendas do último ano com os repasses de cada uma: do depósito ao lucro. */
+  async cash(){
+   const b=today(),a=shift(b,-365),[report,lines]=await Promise.all([sales.report(new URLSearchParams({from:a,to:b})),all('icomm_payout_lines',mine({select:'channel,external_order_id,kind,amount,released_at',external_order_id:'not.is.null',released_at:from(a),order:'line_id'}))]);
+   return {orders:report.orders,lines,idle:report.basis.idle};
+  },
   /** Nomes, códigos alternativos e composição dos kits, para contar produtos por tamanho. */
   async catalog(p){const [a,b]=period(p),[costs,aliases,kits,carts]=await Promise.all([all('icomm_product_costs',mine({select:'product_id,sku,description',order:'sku'})),all('icomm_sku_aliases',mine({select:'channel,external_sku,product_id',order:'channel,external_sku'})),all('icomm_kit_items',mine({select:'kit_id,component_id,quantity',order:'kit_id,component_id'})),all('icomm_orders',mine({select:'external_id,marketplace_order_id',channel:'eq.ML',marketplace_order_id:'not.is.null',ordered_at:[from(a),until(b)],order:'external_id'}))]);return {costs,aliases,kits,carts}},
   /** Junta lucro real, custos, concorrentes e campanhas; a tela calcula onde o dinheiro vaza. */
