@@ -246,9 +246,11 @@ async function showOlist(card){
 // Abre uma área já filtrada; usada pelos atalhos da tela inicial.
 export function openSales(id,filter='',part=''){if(part)showPart(...part.split(':'));tab=id;situation=filter;search='';remember('tab',id);window.dispatchEvent(new CustomEvent('icomm:navigate',{detail:{route:areaOf(id)}}))}
 
+/** "Ver lucro" do aviso de venda: abre os pedidos de hoje. */
+function openProfit(){tab='report';situation='';search='';preset='0';showPart('vendas','pedidos')}
 // Volta da página do Mercado Livre: abre Conexões e limpa o endereço.
-{const opened=new URLSearchParams(location.search).get('tab');if(opened==='anuncios')tab='ads';if(opened==='recuperar')tab='recovery'}
-window.addEventListener('icomm:navigate',event=>{if(event.detail?.area==='anuncios')tab='ads';if(event.detail?.area==='recuperar')tab='recovery'});
+{const opened=new URLSearchParams(location.search).get('tab');if(opened==='anuncios')tab='ads';if(opened==='recuperar')tab='recovery';if(opened==='lucro')openProfit()}
+window.addEventListener('icomm:navigate',event=>{if(event.detail?.area==='anuncios')tab='ads';if(event.detail?.area==='recuperar')tab='recovery';if(event.detail?.area==='lucro')openProfit()});
 let returned=new URLSearchParams(location.search).get('conexao')||'';
 export const firstRoute=returned?'connections':'';
 if(returned){tab='connections';history.replaceState(null,'',location.pathname+location.hash)}

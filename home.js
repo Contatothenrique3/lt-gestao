@@ -3,7 +3,7 @@ import {icon} from './icons.js';
 import {isSale} from './lucro.js';
 import {outlook,compareSeries,hourSeries,mountEvolution,mountDonut} from './graficos.js';
 import {openSales} from './sales.js';
-import {loadToday,alertStrip,recentTable,stockAlerts,markNews} from './operacao.js';
+import {loadToday,inviteDevice,alertStrip,recentTable,stockAlerts,markNews} from './operacao.js';
 import {fold} from './recolher.js';
 import {countUp,stagger,animate} from './motion.js';
 
@@ -22,7 +22,7 @@ let range='hoje';
 export function spanOf(id,ago=daysAgo){const single=id==='hoje'||id==='ontem',size=single?1:Number(id)+1,end=id==='ontem'?1:0;return {size,from:ago(end+size-1),to:ago(end),oldFrom:ago(end+2*size-1),oldTo:ago(end+size)}}
 /** O dia de hoje ainda não acabou: em períodos curtos, o anterior conta só até a mesma hora. */
 export function untilSameHour(orders,size,now=Date.now()){const kept=orders.filter(o=>Date.parse(o.ordered_at)<=now-size*86400000),valid=kept.filter(isSale);return {orders:kept,summary:{orders:valid.length,revenue:valid.reduce((s,o)=>s+Number(o.revenue||0),0)}}}
-export const renderHome=header=>header('Visão geral','Acompanhe as vendas, os canais e o estoque da sua loja.',`<label class="picker">${icon('Calendar')}<span class="sales-hidden">Período</span><select id="home-range">${ranges.map(([id,label])=>`<option value="${id}" ${id===range?'selected':''}>${label}</option>`).join('')}</select></label>`,'Painel da loja')+`<div id="home-view"><div id="home-today"></div><div id="home-body">${skeleton}</div></div>`;
+export const renderHome=header=>header('Visão geral','Acompanhe as vendas, os canais e o estoque da sua loja.',`<label class="picker">${icon('Calendar')}<span class="sales-hidden">Período</span><select id="home-range">${ranges.map(([id,label])=>`<option value="${id}" ${id===range?'selected':''}>${label}</option>`).join('')}</select></label>`,'Painel da loja')+`<div id="home-view"><div id="home-push"></div><div id="home-today"></div><div id="home-body">${skeleton}</div></div>`;
 const skeleton=`<div class="metrics" aria-hidden="true">${'<div class="metric skeleton"><i></i><i></i><i></i></div>'.repeat(4)}</div><p class="sales-hidden" role="status">Buscando suas vendas…</p><div class="home-grid" aria-hidden="true"><div class="card skeleton is-tall"><i></i><i></i></div><div class="card skeleton is-tall"><i></i><i></i></div></div>`;
 // Com quase nada no período anterior, a porcentagem engana (7.200%): mostra o valor que era.
 const against={hoje:['ontem até esta hora','vs. ontem até agora'],ontem:['anteontem','vs. anteontem']};
@@ -82,6 +82,7 @@ export function mountGoal(box){
 export const renderGoals=header=>header('Metas','Quanto você quer vender no mês e o que falta para chegar lá.')+'<div id="goals-view"><section class="card cardpad" role="status">Buscando a meta…</section></div>';
 export function mountHome(root,state){
  const today=root.querySelector('#home-today'),body=root.querySelector('#home-body'),picker=document.querySelector('#home-range');let turn=0;
+ inviteDevice(root.querySelector('#home-push'));
  loadToday().then(data=>{if(today.isConnected)today.innerHTML=alertStrip(data)}).catch(()=>{});
  root.addEventListener('click',event=>{
   const link=event.target.closest('[data-home]');if(link){openSales(link.dataset.home,link.dataset.filter||'',link.dataset.partOf||'');return}

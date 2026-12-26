@@ -7,7 +7,7 @@ import {renderSKUs,mountSKUs} from './skus.js';
 import {renderSales,mountSales,openSales,firstRoute} from './sales.js';
 import {renderHome,mountHome,renderGoals,mountGoal} from './home.js';
 import {groups,sections,sectionOf} from './nav.js';
-import {renderOrders,mountOrders,renderStock,mountStock,renderAlerts,mountAlerts,paintBadges,refreshBadges,openNews} from './operacao.js';
+import {renderOrders,mountOrders,renderStock,mountStock,renderAlerts,mountAlerts,paintBadges,refreshBadges,openNews,keepDevice} from './operacao.js';
 import {renderPrice,mountPrice,choosePrice} from './preco.js';
 import {renderCompetitors,mountCompetitors} from './concorrentes.js';
 import {renderTeam,mountTeam} from './equipe.js';
@@ -144,7 +144,7 @@ function paintMenu(section){
  const box=$('#navigation');
  if(!box.children.length)box.innerHTML=groups.map(g=>`<p class="nav-title">${g.title}</p>${g.items.map(x=>`<a href="#${x.routes[0][0]}" class="navitem tone-${x.routes[0][0]}" data-menu="${x.label}"><i class="navglyph">${icon(x.glyph)}</i><span>${x.label}</span>${x.badge?`<span class="nav-badge" data-badge="${x.badge}" hidden></span>`:''}</a>`).join('')}`).join('');
  for(const link of box.querySelectorAll('[data-menu]')){const on=link.dataset.menu===section.label;link.classList.toggle('active',on);if(on)link.setAttribute('aria-current','page');else link.removeAttribute('aria-current')}
- paintBadges();refreshBadges();
+ paintBadges();refreshBadges();keepDevice();
 }
 const narrow=matchMedia('(max-width:1000px)');
 function menu(open){
@@ -237,5 +237,5 @@ window.addEventListener('icomm:job-preview',event=>request('import/batch/'+event
 window.addEventListener('icomm:authentication-required',()=>{state=null;quoteResult=null;importBatch=null;reportPage=null;tariffData=[];});
 window.addEventListener('hashchange',()=>{const v=location.hash.slice(1);if(nav.some(x=>x[0]===v)&&v!==view){view=v;filter='';if(v==='materials'||v==='products'){catalogPages[v]=null;catalogOffsets[v]=0}menu(false);draw();window.scrollTo({top:0,behavior:'instant'});enter($('#main'))}});
 $('#refresh').addEventListener('click',()=>refresh().then(()=>toast('Dados atualizados.')).catch(x=>toast(x.message,true)));
-view=firstRoute||(nav.some(x=>x[0]===location.hash.slice(1))?location.hash.slice(1):({vendas:'orders',pedidos:'orders',estoque:'stock',ajustes:'alerts',anuncios:'ads',recuperar:'ads'})[new URLSearchParams(location.search).get('tab')]||'overview');
+view=firstRoute||(nav.some(x=>x[0]===location.hash.slice(1))?location.hash.slice(1):({vendas:'orders',lucro:'sales',pedidos:'orders',estoque:'stock',ajustes:'alerts',anuncios:'ads',recuperar:'ads'})[new URLSearchParams(location.search).get('tab')]||'overview');
 initializeSession().then(async ready=>{if(ready){try{await refresh()}finally{initializeJobs().catch(()=>{})}}}).catch(err=>{$('#main').innerHTML=`<div class="errorbox">Não foi possível carregar a operação: ${e(err.message)}. Verifique se o servidor está em execução.</div>`});

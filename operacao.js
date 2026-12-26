@@ -248,7 +248,24 @@ async function adjust(item,quantity,page,toast,undoing=false){
 
 const bytes=text=>Uint8Array.from(atob((text+'='.repeat((4-text.length%4)%4)).replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0));
 const canPush=()=>'serviceWorker'in navigator&&'PushManager'in window&&'Notification'in window&&window.isSecureContext;
-const register=subscription=>request('ops/push',{action:'subscribe',subscription:subscription.toJSON(),ua:navigator.userAgent});
+// "LT Gestão" na frente separa este aplicativo do antigo Notifica na lista de aparelhos.
+const register=subscription=>request('ops/push',{action:'subscribe',subscription:subscription.toJSON(),ua:'LT Gestão · '+navigator.userAgent});
+const deviceKey='lt-aparelho',kept=v=>{try{if(v===undefined)return localStorage.getItem(deviceKey)||'';localStorage.setItem(deviceKey,v)}catch{return ''}};
+/** Uma vez por dia, confirma este aparelho na lista: se o endereço do aviso mudar, a venda continua chegando. */
+export async function keepDevice(){
+ try{if(!canPush()||Notification.permission!=='granted')return;const subscription=await (await navigator.serviceWorker.ready).pushManager.getSubscription();if(!subscription)return;
+  const mark=dayOf(Date.now())+subscription.endpoint.slice(-24);if(kept()===mark)return;await register(subscription);kept(mark)}catch{/* tenta de novo na próxima abertura */}
+}
+const askKey='lt-aviso-depois';
+/** Convite na Visão geral, só no aplicativo instalado que ainda não recebe avisos. */
+export async function inviteDevice(box){
+ try{
+  if(!canPush()||Notification.permission==='denied'||!(matchMedia('(display-mode: standalone)').matches||navigator.standalone)||localStorage.getItem(askKey))return;
+  if(await (await navigator.serviceWorker.ready).pushManager.getSubscription()||!box.isConnected)return;
+  box.innerHTML=`<div class="notice push-invite"><span>${icon('Bell')}</span><div><strong>Receba as vendas neste aparelho</strong><p>O aviso chega na hora, mesmo com o aplicativo fechado.</p><div class="push-acts"><a class="btn primary small" href="#alerts">Ativar avisos</a><button type="button" class="btn small" data-push-later>Agora não</button></div></div></div>`;
+  box.querySelector('[data-push-later]').addEventListener('click',()=>{try{localStorage.setItem(askKey,'1')}catch{/* some só desta vez */}box.innerHTML=''});
+ }catch{/* sem convite */}
+}
 async function showDevice(root){
  const text=root.querySelector('#ops-device-text'),show=(...names)=>{for(const b of root.querySelectorAll('[data-ops-push]'))b.hidden=!names.includes(b.dataset.opsPush)};
  if(!canPush()){show();text.textContent=/iPhone|iPad/.test(navigator.userAgent)?'No iPhone, adicione o LT Gestão à Tela de Início e abra por lá para receber avisos.':'Este navegador não recebe avisos. Use o Chrome ou o Edge.';return}
