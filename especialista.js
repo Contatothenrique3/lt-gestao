@@ -3,7 +3,7 @@ import {account,priceFor,friendly,tiers} from './preco.js';
 
 const n=v=>Number(v??0),known=v=>v!==null&&v!==undefined,low=v=>String(v??'').trim().toLowerCase(),up=(v,d=10)=>Math.ceil(v*d-1e-6)/d;
 // Referências do LT Gestão. ROI acima de 12 quase nunca é entregue; a meta muda no máximo 20% por vez; menos de 20 vendas por semana é pouco para dividir campanhas.
-export const REACH=12,MOVE=.2,ENOUGH=20,TRUST=3,WAIT=7;
+export const REACH=12,MOVE=.2,ENOUGH=20,TRUST=3,WAIT=7,RAISE=1.15;
 export const shift=(d,k)=>new Date(Date.parse(d)+k*864e5).toISOString().slice(0,10);
 
 /** Quanto sobra de uma peça antes do anúncio, e a meta que protege o lucro. */
@@ -64,7 +64,10 @@ export function review(c,d){
  if(c.channel==='TIKTOK'&&known(setup.videos))step('videos','fazer',{videos:n(setup.videos),card:traffic,clip:setup.clips||null,lead});
  if(setup.boost)step('impulso','fazer',{});
  step('dinheiro',fail||off?'nao':setup.budget&&days&&total.spend/days>=n(setup.budget)*.8?wait?'depois':'fazer':'nao',{fail:fail||off,perDay:days?total.spend/days:null,budget:setup.budget||null,wait});
- if(fail||off){const pick=stocked(products.filter(p=>p.unit?.profit>0));if(pick)step('teste','depois',{pick,click,need:pick.priceFor(10),cap:Math.ceil(pick.unit.profit*2),clicks:clickMath({spend:click?click.cost*100:20,clicks:100,orders:0},pick.unit.profit)?.stop})}
+ if(fail||off){
+  // Para voltar, o produto que precisa do menor aumento de preço, com peça para vender.
+  const all=products.filter(p=>p.unit?.profit>0).map(p=>({p,need:Math.max(p.price,p.priceFor(10)||Infinity)})).filter(x=>x.need<=x.p.price*RAISE),rich=all.filter(x=>!x.p.shelf||x.p.shelf.left>=5),best=(rich.length?rich:all).sort((a,b)=>a.need/a.p.price-b.need/b.p.price)[0];
+  if(best){const earn=Math.max(best.p.unit.profit,best.need*(best.p.floor+.1));step('teste','depois',{pick:best.p,click,need:best.need,cap:Math.ceil(earn*2),clicks:clickMath({spend:click?click.cost*100:20,clicks:100,orders:0},earn)?.stop})}else step('teste','nao',{})}
  const later=live.filter(p=>p.later&&p.role==='Anuncie');if(later.length)step('data','depois',{day:later[0].later.day,rows:later.map(p=>({name:p.name,price:p.price,now:p.unit.margin,then:p.later.unit.margin,goal:p.later.keep?up(p.later.keep):null,need:p.later.need}))});
  const next=plan.find(p=>p.state==='fazer')||null,verdict=off||!active&&fail?['bad','Não ligue agora']:!active?['neutral','Pausada']:fail?['bad','Pare e corrija']:!products.length?['neutral','Sem leitura']:next?['warn','Dá para melhorar']:['good','Vai bem'];
  return {campaign:c,channel:c.channel,active,off,fail,total,from,to,days,roi,target,weekly,products,live,click,profit,goal,first,older,plan,next,verdict,actions,wait,seen:snap?.day||null,few:total.orders<ENOUGH};
