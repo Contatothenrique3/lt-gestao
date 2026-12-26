@@ -127,16 +127,18 @@ function reportView({summary:s,orders,basis}){
 }
 function selectOrders(orders){
  const words=plain(search).split(/\s+/).filter(Boolean);
- const matches=o=>{const text=plain([o.external_id,channelNames[o.channel],...o.items.flatMap(x=>[x.title,x.sku])].join(' '));return words.every(w=>text.includes(w))};
+ const matches=o=>{const text=plain([o.external_id,o.number&&'#'+o.number,o.market_id,channelNames[o.channel],...o.items.flatMap(x=>[x.title,x.sku])].join(' '));return words.every(w=>text.includes(w))};
  return orders.filter(o=>(!situation||o.situation===situation)&&matches(o)).sort(sorts[sort][1]);
 }
 /** Título curto para a lista: tira o que é igual em todos os anúncios. O nome inteiro fica na janela. */
 export const brief=text=>{const seen=new Set(),t=String(text||'').replace(/\b(jogos? (de )?(cama|len[çc]ol)|com el[áa]stico|c\/ el[áa]stico|malha|100% algod[ãa]o|(com )?\d (fronhas?|pe[çc]as)|fronhas? com z[íi]per|com z[íi]per|e renda|estampado floral|acabamento em renda)(?![\p{L}])/giu,' ').split(/[\s,]+/).filter(w=>{const k=w.toLowerCase();if(!w||w==='-'||seen.has(k))return false;seen.add(k);return true}).join(' ').replace(/(^|\s)(e|em|com|\.)(?=\s+(e|em|com|\.)(\s|$))/gi,'$1').replace(/\s+\.(?=\s|$)|\b(super macio|pr[áa]tico|dur[áa]vel)\.?(?![\p{L}])/giu,' ').replace(/estampado com estampa/i,'estampado').replace(/(casal|queen|king|solteiro)\s+(e|em|com)\s+/i,'$1 ').replace(/\s+\./g,' ').replace(/\s{2,}/g,' ').trim();return t?(/^(casal|queen|solteiro|king)/i.test(t)?'Lençol ':'')+t:String(text||'')};
+/** Número da Olist; sem ele, o fim do número da plataforma. */
+const short=o=>o.number?`<span class="order-id">#${e(o.number)}</span>`:`final ${e(String(o.external_id).slice(-4))}`;
 function orderRows(orders){
  const shown=selectOrders(orders);
  if(!shown.length)return blank('Nenhum pedido com esses filtros','Mude a busca ou a situação escolhida.','<button type="button" class="btn small" data-sales-clear>Limpar filtros</button>');
- return list(shown.map(o=>{const first=o.items[0],more=o.items.length-1,units=o.items.reduce((t,x)=>t+Number(x.quantity),0);return item({title:first?e(brief(first.title)||first.sku||'Sem identificação'):e(o.external_id),sub:`${mark(o.channel,'is-small')}${date(o.ordered_at).slice(0,17)}${units>1?` · ${whole(units)} produtos`:''}`,value:`<b>${brl(o.revenue)}</b>`,note:o.situation==='OK'?`lucro ${signed(o.profit)}`:tag(o.situation),
-  sheet:`${o.situation==='OK'?'':`<p>${tag(o.situation)}</p>`}${facts([['Pedido',e(o.external_id)],['Plataforma',channelNames[o.channel]],['Data',date(o.ordered_at)],['Margem',pct(o.margin)]])}${o.items.length?`<h3>Produtos</h3><ul class="sheet-list">${o.items.map(x=>`<li><span>${whole(x.quantity)}× ${e(x.title||x.sku||'Sem identificação')}</span><small>${brl(x.unit_price)}</small></li>`).join('')}</ul>`:''}<h3>A conta</h3>${account(o)}`})}),10,'pedidos');
+ return list(shown.map(o=>{const first=o.items[0],more=o.items.length-1,units=o.items.reduce((t,x)=>t+Number(x.quantity),0);return item({title:first?e(brief(first.title)||first.sku||'Sem identificação'):e(o.external_id),sub:`${mark(o.channel,'is-small')}${short(o)} · ${date(o.ordered_at).slice(0,17)}${units>1?` · ${whole(units)} produtos`:''}`,value:`<b>${brl(o.revenue)}</b>`,note:o.situation==='OK'?`lucro ${signed(o.profit)}`:tag(o.situation),
+  sheet:`${o.situation==='OK'?'':`<p>${tag(o.situation)}</p>`}${facts([o.number&&['Pedido na Olist','#'+e(o.number)],['Pedido na plataforma',e(o.market_id||o.external_id)],['Plataforma',channelNames[o.channel]],['Data',date(o.ordered_at)],['Margem',pct(o.margin)]])}${o.items.length?`<h3>Produtos</h3><ul class="sheet-list">${o.items.map(x=>`<li><span>${whole(x.quantity)}× ${e(x.title||x.sku||'Sem identificação')}</span><small>${brl(x.unit_price)}</small></li>`).join('')}</ul>`:''}<h3>A conta</h3>${account(o)}`})}),10,'pedidos');
 }
 function orderSheet(orders){
  // Texto que começa como fórmula recebe apóstrofo para não ser executado na planilha.
