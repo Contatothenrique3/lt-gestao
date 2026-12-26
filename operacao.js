@@ -55,7 +55,6 @@ function checked(status){
  return {text:`Olist conferida ${minutes<1?'agora':minutes<60?`há ${minutes} min`:`às ${hour(status.last_poll_at)} de ${shortDay(status.last_poll_at)}`}`,bad:minutes>10};
 }
 const mercadoText=m=>{if(!m?.last_sync_at)return '';const minutes=Math.round((Date.now()-new Date(m.last_sync_at))/60000);return m.status==='connected'?`. Mercado Livre conferido ${minutes<1?'agora':minutes<60?`há ${minutes} min`:`às ${hour(m.last_sync_at)} de ${shortDay(m.last_sync_at)}`}`:'. Mercado Livre desconectado: confira em Integrações'};
-const table=(head,rows)=>`<div class="tablewrap"><table><thead><tr>${head.map(([label,right])=>`<th scope="col"${right?' class="right"':''}>${label}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table></div>`;
 const blank=(title,text)=>`<div class="empty"><div class="emptyicon">${icon('Inbox')}</div><h3>${title}</h3><p>${text}</p></div>`;
 const metric=(label,number,hint,tone='')=>`<div class="metric ${tone}">${badge(label)}<div class="metric-top">${label}</div><strong>${number}</strong><p>${hint}</p></div>`;
 const shell=(id,tabs,current)=>`<div id="${id}">${tabs?`<div class="tabs" role="group" aria-label="O que mostrar">${tabs.map(([key,label])=>`<button type="button" data-ops-tab="${key}" aria-pressed="${key===current}" class="${key===current?'selected':''}">${label}</button>`).join('')}</div>`:''}<p class="ops-status" role="status">Buscando dados…</p><div class="ops-content"></div></div>`;
@@ -68,9 +67,12 @@ export const renderAlerts=header=>header('Avisos','Escolha o que chega no celula
 const toneOf=o=>({2:'bad',5:'info',6:'good',9:'bad'})[Number(o.situacao)]??(/imprimir|aprovado|aberto|aguardando|pronto/i.test(o.label||situations[o.situacao]||'')?'neutral':'warn');
 const statusTag=o=>`<span class="sales-tag ${toneOf(o)}">${o.label?e(o.label):situations[o.situacao]||`Situação ${e(o.situacao)}`}</span>`;
 const channelTag=v=>{const name=channel(v);return brandTag(codeOf(name),e(name))};
-const orderRow=o=>{const when=urgency(o);return `<tr class="ops-${when}"><td><b class="order-id">#${e(o.numero)}</b><small>${shortDay(o.criado_em)}</small></td><td>${channelTag(o.canal)}</td><td>${e(pretty(o.cliente))||'—'}</td><td>${isPending(o)?`<span class="ops-due ${when}">${dueText(o)}</span>`:'—'}</td><td>${statusTag(o)}${channel(o.canal)==='Mercado Livre'?`<small>${o.from_ml?'pelo Mercado Livre':'pela Olist'}</small>`:''}</td><td class="right">${value(o)}</td></tr>`};
-const orderHead=[['Pedido'],['Canal'],['Cliente'],['Prazo'],['Situação'],['Valor',1]];
-const orderCard=(title,rows,id='')=>rows.length?`<section class="card" ${id?`id="${id}" tabindex="-1"`:''}><div class="cardhead"><h2>${title} <span class="ops-count">${rows.length}</span></h2></div>${table(orderHead,rows.map(orderRow))}</section>`:'';
+/** Uma linha por pedido. Tocar mostra o resto. */
+const orderRow=o=>{const code=codeOf(channel(o.canal)),due=isPending(o)?`<span class="ops-due ${urgency(o)}">${dueText(o)}</span>`:'';return item({icon:mark(code,'is-mid'),title:[`#${e(o.numero)}`,e(pretty(o.cliente))].filter(Boolean).join(' · '),sub:due||shortDay(o.criado_em),value:`<b>${value(o)}</b>`,note:statusTag(o),
+ sheet:facts([['Pedido','#'+e(o.numero)],['Canal',channelTag(o.canal)],['Cliente',e(pretty(o.cliente))||'—'],['Data',shortDay(o.criado_em)],due&&['Prazo',due],['Situação',`${statusTag(o)}${code==='ML'?` <small>${o.from_ml?'pelo Mercado Livre':'pela Olist'}</small>`:''}`],['Valor',value(o)],o.marketplace_order_id&&['Número na plataforma',e(o.marketplace_order_id)]])})};
+const orderCard=(title,rows)=>rows.length?`<section class="card"><div class="cardhead"><h2>${title} <span class="ops-count">${rows.length}</span></h2></div>${items(rows.map(orderRow),10,'pedidos')}</section>`:'';
+/** Um dia por bloco: o mais recente aberto, os outros recolhidos. */
+const dayFold=(key,title,rows,open)=>{const sold=rows.filter(o=>Number(o.situacao)!==2);return fold('dia-'+key,`<span class="fold-main"><b>${title}</b><small>${plural(rows.length,'pedido','pedidos')}</small></span><span class="fold-nums"><span><small>Vendido</small><b>${brl(sold.reduce((t,o)=>t+Number(o.valor||0),0))}</b></span></span>`,items(rows.map(orderRow),10,'pedidos'),open,'card')};
 const channelsIn=d=>[...new Set([...d.orders.map(o=>channel(o.canal)),...d.events.filter(x=>x.kind==='sale').map(x=>channel(x.data?.canal))])].sort();
 const wanted=()=>plain(orderSearch).split(/\s+/).filter(Boolean);
 const ordersOn=()=>Boolean(orderSearch.trim()||channelFilter||(lateOnly&&orderTab!=='news'));
@@ -86,7 +88,7 @@ function ordersView({orders,events}){
  const now=Date.now(),s=split(orders,now),sold=orders.filter(o=>o.criado_em&&dayOf(o.criado_em)===dayOf(now)&&Number(o.situacao)!==2),total=sold.reduce((sum,o)=>sum+Number(o.valor||0),0),priced=sold.filter(o=>Number(o.valor)>0).length;
  const top=`<div class="metrics">${metric('Atrasados',s.late.length,s.late.length?'Enviar primeiro':'Nenhum',s.late.length?'is-bad':'')}${metric('Despachar hoje',s.today.length,s.today.length?`Até ${hour(s.today.map(o=>o.data_limite).sort().at(-1))}`:'Nenhum com prazo hoje')}${metric('Pendentes no total',s.pending.length,'Ainda não enviados')}${metric('Vendido hoje',brl(total),sold.length?`${plural(sold.length,'venda','vendas')}${priced?`, média de ${brl(total/priced)}`:''}${priced<sold.length?`. ${sold.length-priced} sem valor na Olist`:''}`:'Nenhuma venda ainda')}</div>`;
  const names=channelsIn({orders,events}),on=ordersOn();if(channelFilter&&!names.includes(channelFilter))channelFilter='';
- return top+`<section class="card filterbar toolbar" id="ops-bar">${searchBox('ops-order-search','Buscar pedido ou cliente',e(orderSearch))}<select id="ops-channel" aria-label="Canal" class="${channelFilter?'is-on':''}"><option value="">Todos os canais</option>${names.map(n=>`<option ${n===channelFilter?'selected':''}>${e(n)}</option>`).join('')}</select>${orderTab==='news'?'':toggle('late','Só atrasados',lateOnly)}${count(selected({orders,events}).length,...orderWords(),on)}${clear(on)}</section><div id="ops-orders">${orderList({orders,events})}</div>`;
+ return (orderTab==='send'?top:'')+`<section class="card filterbar toolbar" id="ops-bar">${searchBox('ops-order-search','Buscar pedido ou cliente',e(orderSearch))}<select id="ops-channel" aria-label="Canal" class="${channelFilter?'is-on':''}"><option value="">Todos os canais</option>${names.map(n=>`<option ${n===channelFilter?'selected':''}>${e(n)}</option>`).join('')}</select>${orderTab==='news'?'':toggle('late','Só atrasados',lateOnly)}${count(selected({orders,events}).length,...orderWords(),on)}${clear(on)}</section><div id="ops-orders">${orderList({orders,events})}</div>`;
 }
 function orderList(data){
  const now=Date.now(),rows=selected(data,now),on=ordersOn(),none=`<section class="card">${blank('Nada com esses filtros','Mude a busca ou toque em Limpar filtros.')}</section>`;
@@ -95,10 +97,11 @@ function orderList(data){
  if(orderTab==='week'){
   const days=new Map();
   for(const o of rows.sort(newest)){const key=dayOf(o.criado_em);if(!days.has(key))days.set(key,[]);days.get(key).push(o)}
-  return [...days].map(([key,list])=>orderCard(key===dayOf(now)?'Hoje':longDay(list[0].criado_em),list)).join('')||`<section class="card">${blank('Nenhum pedido nos últimos 7 dias','Confira se a Olist está conectada.')}</section>`;
+  return [...days].map(([key,list],i)=>dayFold(key,key===dayOf(now)?'Hoje':longDay(list[0].criado_em),list,i===0||on)).join('')||`<section class="card">${blank('Nenhum pedido nos últimos 7 dias','Confira se a Olist está conectada.')}</section>`;
  }
- return `<section class="card"><div class="cardhead"><h2>O que chegou</h2></div>${rows.length?`<ul class="ops-feed">${rows.map(feed).join('')}</ul>`:blank('Nada por aqui','As vendas e os cancelamentos aparecem assim que entram.')}</section>`;
+ return `<section class="card"><div class="cardhead"><h2>O que chegou</h2></div>${rows.length?feeds(rows,10,'novidades'):blank('Nada por aqui','As vendas e os cancelamentos aparecem assim que entram.')}</section>`;
 }
+const feeds=(rows,first,what)=>{const rest=rows.length-first;return `<ul class="ops-feed">${rows.map((x,i)=>i<first?feed(x):feed(x).replace('<li ','<li hidden ')).join('')}</ul>${rest>0?`<button type="button" class="btn small more" data-more="${first}">${rest>first?`Ver mais ${first} de ${rest} ${what}`:`Ver mais ${rest}`}</button>`:''}`};
 function feed(x){
  const d=x.data||{},name=t=>d.cliente?String(t||'').replace(d.cliente,pretty(d.cliente)):t;
  const title=x.kind==='sale'?`Venda ${d.numero?`do pedido ${e(d.numero)}`:'nova'}`:x.kind==='cancel'?`Pedido ${e(d.numero||'')} cancelado`:e(x.title);
@@ -110,8 +113,8 @@ export const minimum=(item,settings)=>settings.use_product_minimum&&Number(item.
 function stockView({stock,events,settings,paused}){
  const out=stock.filter(i=>i.level==='out').length,low=stock.filter(i=>i.level==='low').length;
  const top=`<div class="metrics ops-three">${metric('Zerados',whole(out),out?'Sem nada para vender':'Nenhum',out?'is-bad':'')}${metric('Estoque baixo',whole(low),'No mínimo ou abaixo')}${metric('Produtos',whole(stock.length),`${whole(stock.reduce((s,i)=>s+Math.max(0,Number(i.disponivel)),0))} unidades disponíveis`)}</div>`;
- if(stockTab==='moves')return top+`<section class="card"><div class="cardhead"><h2>Movimentos recentes</h2></div>${events.length?`<ul class="ops-feed">${events.map(feed).join('')}</ul>`:blank('Nenhum movimento recente','Quando um produto acabar, ficar baixo ou for reposto, aparece aqui.')}</section>`;
- const on=stockOn();return top+pausedCard(paused)+`<section class="card"><div class="toolbar in-card" id="ops-bar">${searchBox('ops-search','Buscar por nome ou SKU',e(stockSearch))}${stockTab==='all'?toggle('low','Só estoque baixo',lowOnly):''}${count(stockPick({stock}).length,'produto','produtos',on)}${clear(on)}</div><div id="ops-stock">${stockRows({stock,settings})}</div></section>`;
+ if(stockTab==='moves')return `<section class="card"><div class="cardhead"><h2>Movimentos recentes</h2></div>${events.length?feeds(events,8,'movimentos'):blank('Nenhum movimento recente','Quando um produto acabar, ficar baixo ou for reposto, aparece aqui.')}</section>`;
+ const on=stockOn();return (stockTab==='all'?top+pausedCard(paused):'')+`<section class="card"><div class="toolbar in-card" id="ops-bar">${searchBox('ops-search','Buscar por nome ou SKU',e(stockSearch))}${stockTab==='all'?toggle('low','Só estoque baixo',lowOnly):''}${count(stockPick({stock}).length,'produto','produtos',on)}${clear(on)}</div><div id="ops-stock">${stockRows({stock,settings})}</div></section>`;
 }
 // Ritmo dos últimos 30 dias. Sem venda no período, não há como prever.
 export const daysLeft=i=>Number(i.sold)>0?Math.floor(Math.max(0,Number(i.disponivel))/(Number(i.sold)/30)):null;
@@ -156,12 +159,12 @@ function alertsView({settings:s}){
 }
 
 function mount(root,toast,{path,view,tabs,onTab,wire}){
- const content=root.querySelector('.ops-content'),line=root.querySelector('.ops-status');let data=null,timer=null,sequence=0,typed=0;
- const paint=()=>{if(!data)return;const was=document.activeElement,id=content.contains(was)&&was.matches('input')?was.id:'';content.innerHTML=view(data);const field=id&&document.getElementById(id);if(field){field.focus();field.setSelectionRange?.(field.value.length,field.value.length)}};
+ const content=root.querySelector('.ops-content'),line=root.querySelector('.ops-status');let data=null,timer=null,sequence=0,typed=0,shown='';
+ const paint=()=>{if(!data)return;const was=document.activeElement,id=content.contains(was)&&was.matches('input')?was.id:'';const next=view(data);if(next===shown&&content.firstElementChild)return;shown=next;content.innerHTML=next;const field=id&&document.getElementById(id);if(field){field.focus();field.setSelectionRange?.(field.value.length,field.value.length)}};
  const load=async(quiet=false)=>{
   const current=++sequence;
   try{const result=await request(path);if(current!==sequence||!root.isConnected)return;const first=!data;data=result;paint();if(first){enter(content);stagger(content.querySelectorAll('.metric'))}const state=checked(data.status);line.textContent=state.text+mercadoText(data.mercado);line.classList.toggle('is-bad',state.bad);if(wire)wire(data);if(path==='ops/orders')markNews(data.events);refreshBadges()}
-  catch(error){if(current!==sequence||!root.isConnected)return;line.textContent='Não foi possível atualizar.';line.classList.add('is-bad');if(!quiet||!data)content.innerHTML=`<div class="errorbox sales-retry" role="alert"><p>${e(error.message)}</p><button type="button" class="btn small" data-ops-retry>Tentar de novo</button></div>`}
+  catch(error){if(current!==sequence||!root.isConnected)return;shown='';line.textContent='Não foi possível atualizar.';line.classList.add('is-bad');if(!quiet||!data)content.innerHTML=`<div class="errorbox sales-retry" role="alert"><p>${e(error.message)}</p><button type="button" class="btn small" data-ops-retry>Tentar de novo</button></div>`}
  };
  root.addEventListener('click',event=>{
   const tab=event.target.closest('[data-ops-tab]');
@@ -296,13 +299,13 @@ export function alertStrip(d){
  return `<a class="strip ${late||state.bad?'is-bad':''}" href="#orders" data-go="orders">${icon(late||state.bad?'CircleAlert':'Truck')}<span>${text}</span><em>Ver pedidos ${icon('ArrowRight')}</em></a>`;
 }
 export function recentTable(orders){
- const rows=[...orders].filter(o=>o.criado_em).sort((a,b)=>b.criado_em.localeCompare(a.criado_em)).slice(0,6);
+ const rows=[...orders].filter(o=>o.criado_em).sort(newest).slice(0,6);
  const row=o=>item({title:`Pedido ${e(o.numero)}`,sub:`${e(channel(o.canal))} · ${shortDay(o.criado_em)}`,icon:mark(codeOf(channel(o.canal)),'is-mid'),value:`<b>${value(o)}</b>`,note:statusTag(o),sheet:facts([['Situação',statusTag(o)],['Canal',channelTag(o.canal)],['Data',shortDay(o.criado_em)],['Valor',value(o)],o.cliente&&['Cliente',e(pretty(o.cliente))],isPending(o)&&['Prazo',`<span class="ops-due ${urgency(o)}">${dueText(o)}</span>`]])});
- return `<section class="card"><div class="cardhead"><div><h2>Pedidos recentes</h2><p>Últimas vendas da sua loja</p></div><a class="more" href="#orders" data-go="orders">Ver pedidos ${icon('ArrowRight')}</a></div>${rows.length?items(rows.map(row),6):blank('Nenhum pedido recente','Os pedidos novos aparecem aqui.')}</section>`;
+ return fold('inicio-pedidos',`<span class="fold-main"><b>Pedidos recentes</b><small>${rows.length?`O último: #${e(rows[0].numero)}, ${value(rows[0])}`:'Nenhum pedido ainda'}</small></span>`,`${rows.length?items(rows.map(row),6):blank('Nenhum pedido recente','Os pedidos novos aparecem aqui.')}<a class="more" href="#orders" data-go="orders">Ver pedidos ${icon('ArrowRight')}</a>`,false,'card');
 }
 export function stockAlerts({stock}){
  const all=stock.filter(i=>['low','out'].includes(i.level)).sort((a,b)=>Number(b.sold||0)-Number(a.sold||0)||Number(a.disponivel)-Number(b.disponivel)),rows=all.slice(0,5);
- return `<section class="card stock-card"><div class="cardhead"><span class="tile-icon is-warn">${icon('TriangleAlert')}</span><div><h2>Alertas de estoque</h2><p>${all.some(i=>Number(i.sold))?'Os que mais vendem primeiro':'Produtos que precisam de atenção'}</p></div></div>${rows.length?`<ul class="stock-list">${rows.map(i=>`<li><div><b>${e(stockName(i).filter(Boolean).join(' · '))}</b><small>${e(i.sku||'Sem SKU')}</small></div>${amountPill(i)}</li>`).join('')}</ul>`:blank('Estoque em dia','Nenhum produto no mínimo ou abaixo.')}<a class="more card-foot" href="#stock" data-go="stock">Ver estoque ${icon('ArrowRight')}</a></section>`;
+ return fold('inicio-estoque',`<span class="fold-main"><b>Alertas de estoque</b><small>${all.length?`${plural(all.length,'produto acabando ou esgotado','produtos acabando ou esgotados')}`:'Nenhum produto no fim'}</small></span>`,`${rows.length?`<ul class="stock-list">${rows.map(i=>`<li><div><b>${e(stockName(i).filter(Boolean).join(' · '))}</b><small>${e(i.sku||'Sem SKU')}</small></div>${amountPill(i)}</li>`).join('')}</ul>`:blank('Estoque em dia','Nenhum produto no mínimo ou abaixo.')}<a class="more card-foot" href="#stock" data-go="stock">Ver estoque ${icon('ArrowRight')}</a>`,false,'card stock-card');
 }
 // Sino do cabeçalho: as últimas novidades e um ponto quando há algo que ainda não foi visto.
 const seenKey='lt-avisos-vistos',seen=v=>{try{if(v===undefined)return localStorage.getItem(seenKey)||'';localStorage.setItem(seenKey,v)}catch{return ''}};

@@ -288,3 +288,14 @@ dialog.sheet{margin:0 0 0 auto;width:min(480px,100vw);max-width:none;height:100d
 @media(max-width:760px){.item-act{display:none}}
 .sales-account dd{white-space:nowrap;flex:none}
 .sales-account>.is-strong{font-weight:650}.sales-account>.is-soft{padding:4px 0 4px 14px;border-bottom:0;color:var(--muted);font-size:14px}.sales-account>.is-soft+div:not(.is-soft){border-top:1px solid var(--line)}
+
+/* Partes de uma tela: uma por vez */
+.parts-bar{display:flex;gap:8px;margin:0 0 16px;overflow-x:auto;scrollbar-width:none;overscroll-behavior-x:contain}.parts-bar::-webkit-scrollbar{display:none}
+.parts-bar button{flex:none;min-height:44px;padding:0 16px;border:1px solid var(--line-strong);border-radius:99px;background:var(--paper);color:var(--ink);font:600 15px/1 inherit;font-family:inherit;white-space:nowrap;cursor:pointer;transition:background-color .15s,color .15s}
+.parts-bar button:hover{background:var(--ground)}.parts-bar button:focus-visible{outline:3px solid var(--focus);outline-offset:-3px}
+.parts-bar button small{margin-left:4px;color:var(--muted);font-size:13.5px;font-weight:500}
+.parts-bar button[aria-pressed=true]{border-color:var(--ink);background:var(--ink);color:var(--paper)}.parts-bar button[aria-pressed=true] small{color:inherit}
+.home-grid>.fold.card{display:block;align-self:start}.home-grid:has(>.fold){grid-template-columns:repeat(2,minmax(0,1fr))}
+@media(max-width:1240px){.home-grid:has(>.fold){grid-template-columns:minmax(0,1fr)}}
+@media(max-width:760px){.parts-bar{margin-right:-16px;padding-right:16px;-webkit-mask:linear-gradient(90deg,#000 calc(100% - 28px),#0000);mask:linear-gradient(90deg,#000 calc(100% - 28px),#0000)}.parts-bar button{padding:0 14px}}
+@media print{.parts-bar{display:none}}

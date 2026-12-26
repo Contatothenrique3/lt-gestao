@@ -49,17 +49,17 @@ function begin(summary){
 }
 function attention(report,audit,ads,note=''){
  const count=name=>report.summary.situations[name]||0,rows=[];
- const add=(n,title,text,tab,filter='',bad=true)=>{if(n)rows.push({title,text,tab,filter,bad})};
+ const add=(n,title,text,tab,filter='',bad=true,part='')=>{if(n)rows.push({title,text,tab,filter,bad,part})};
  const losses=report.orders.filter(o=>o.situation==='Prejuízo'),late=audit.rows.filter(r=>['Recebido a menos','Repasse atrasado','Cancelado com custo'].includes(r.finding)&&['open','claimed'].includes(r.review_status)),short=late.reduce((sum,r)=>sum+Math.min(0,Number(r.difference||0)),0);
  const red=ads.rows.filter(r=>['Dá prejuízo','Gastou sem vender'].includes(r.situation));
- add(losses.length,`${plural(losses.length,'pedido deu prejuízo','pedidos deram prejuízo')}`,`Perda de ${brl(Math.abs(losses.reduce((s,o)=>s+Number(o.profit),0)))}`,'report','Prejuízo');
- add(late.length,`${plural(late.length,'repasse para cobrar','repasses para cobrar')}`,short<0?`Faltam ${brl(Math.abs(short))}`:'Passou do prazo ou veio errado','audit');
+ add(losses.length,`${plural(losses.length,'pedido deu prejuízo','pedidos deram prejuízo')}`,`Perda de ${brl(Math.abs(losses.reduce((s,o)=>s+Number(o.profit),0)))}`,'report','Prejuízo',true,'vendas:pedidos');
+ add(late.length,`${plural(late.length,'repasse para cobrar','repasses para cobrar')}`,short<0?`Faltam ${brl(Math.abs(short))}`:'Passou do prazo ou veio errado','audit','',true,'auditoria:repasses');
  add(red.length,`${plural(red.length,'campanha gasta mais do que rende','campanhas gastam mais do que rendem')}`,`${brl(red.reduce((s,r)=>s+Number(r.spend),0))} investidos`,'ads');
  const low=report.orders.filter(o=>o.situation==='Abaixo do mínimo'),often=new Map();for(const o of low)for(const i of o.items){const k=i.title||i.sku;if(k)often.set(k,(often.get(k)||0)+1)}const top=[...often].sort((a,b)=>b[1]-a[1])[0];
- add(low.length,`${plural(low.length,'pedido ficou','pedidos ficaram')} abaixo da margem mínima`,top?`Mais em ${e(top[0].slice(0,60))}. Reveja o preço ou o custo`:'Reveja o preço ou o custo','report','Abaixo do mínimo',false);
- add(count('Sem custo'),`${plural(count('Sem custo'),'pedido','pedidos')} sem custo do produto`,'Informe o custo para entrar no lucro','setup','',false);
- add(count('Sem imposto'),`${plural(count('Sem imposto'),'pedido','pedidos')} sem imposto`,'Informe o percentual do contador','setup','',false);
- return `<section class="card"><div class="cardhead"><div><h2>Para resolver</h2>${note?`<p>${note}</p>`:''}</div></div>${rows.length?`<ul class="home-todo">${rows.map(r=>`<li><button type="button" data-home="${r.tab}" data-filter="${e(r.filter)}" class="${r.bad?'is-bad':''}"><b>${r.title}</b><span>${r.text}</span></button></li>`).join('')}</ul>`:`<div class="empty"><h3>Nada pendente</h3><p>Nenhum prejuízo, repasse errado ou campanha no vermelho ${note?'nos últimos 30 dias':'neste período'}.</p></div>`}</section>`;
+ add(low.length,`${plural(low.length,'pedido ficou','pedidos ficaram')} abaixo da margem mínima`,top?`Mais em ${e(top[0].slice(0,60))}. Reveja o preço ou o custo`:'Reveja o preço ou o custo','report','Abaixo do mínimo',false,'vendas:pedidos');
+ add(count('Sem custo'),`${plural(count('Sem custo'),'pedido','pedidos')} sem custo do produto`,'Informe o custo para entrar no lucro','setup','',false,'custos:produtos');
+ add(count('Sem imposto'),`${plural(count('Sem imposto'),'pedido','pedidos')} sem imposto`,'Informe o percentual do contador','setup','',false,'custos:taxas');
+ return `<section class="card"><div class="cardhead"><div><h2>Para resolver</h2>${note?`<p>${note}</p>`:''}</div></div>${rows.length?`<ul class="home-todo">${rows.map(r=>`<li><button type="button" data-home="${r.tab}" data-part-of="${r.part}" data-filter="${e(r.filter)}" class="${r.bad?'is-bad':''}"><b>${r.title}</b><span>${r.text}</span></button></li>`).join('')}</ul>`:`<div class="empty"><h3>Nada pendente</h3><p>Nenhum prejuízo, repasse errado ou campanha no vermelho ${note?'nos últimos 30 dias':'neste período'}.</p></div>`}</section>`;
 }
 const monthName=d=>new Intl.DateTimeFormat('pt-BR',{month:'long',timeZone:'UTC'}).format(new Date(d));
 function goalCard(g,editing=false){
@@ -84,7 +84,7 @@ export function mountHome(root,state){
  const today=root.querySelector('#home-today'),body=root.querySelector('#home-body'),picker=document.querySelector('#home-range');let turn=0;
  loadToday().then(data=>{if(today.isConnected)today.innerHTML=alertStrip(data)}).catch(()=>{});
  root.addEventListener('click',event=>{
-  const link=event.target.closest('[data-home]');if(link){openSales(link.dataset.home,link.dataset.filter||'');return}
+  const link=event.target.closest('[data-home]');if(link){openSales(link.dataset.home,link.dataset.filter||'',link.dataset.partOf||'');return}
   const go=event.target.closest('[data-go]');if(go&&!event.ctrlKey&&!event.metaKey&&!event.shiftKey){event.preventDefault();window.dispatchEvent(new CustomEvent('icomm:navigate',{detail:{route:go.dataset.go}}))}
  });
  picker.addEventListener('change',()=>{range=picker.value;animate(body,[{opacity:1},{opacity:.45}],{duration:150,fill:'forwards'});load(false)});
