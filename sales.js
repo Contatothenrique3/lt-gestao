@@ -49,7 +49,7 @@ const help={
  connections:[['Planilha de anúncios','Traz gasto, cliques e vendas das campanhas. Se a planilha não separa por dia, o gasto conta no último dia do período.'],['Conectar','Você entra na sua conta, na página da própria plataforma, e autoriza a leitura dos dados. O LT Gestão não vê a sua senha.'],['Só leitura','O sistema busca pedidos, anúncios e promoções. Ele não entra em promoção nem muda preços, estoque ou verba.'],['Planilha','Serve para trazer vendas e repasses sem conexão. Enviar a mesma planilha duas vezes não duplica nada.']]
 };
 const last=(a,b)=>(a.profit===null)-(b.profit===null);
-const sorts={recent:['Mais recentes',(a,b)=>b.ordered_at.localeCompare(a.ordered_at)],worst:['Menor lucro primeiro',(a,b)=>last(a,b)||a.profit-b.profit],best:['Maior lucro primeiro',(a,b)=>last(a,b)||b.profit-a.profit],value:['Maior venda primeiro',(a,b)=>b.revenue-a.revenue]};
+const sorts={recent:['Mais recentes',(a,b)=>b.ordered_at.localeCompare(a.ordered_at)||b.external_id.localeCompare(a.external_id,undefined,{numeric:true})],worst:['Menor lucro primeiro',(a,b)=>last(a,b)||a.profit-b.profit],best:['Maior lucro primeiro',(a,b)=>last(a,b)||b.profit-a.profit],value:['Maior venda primeiro',(a,b)=>b.revenue-a.revenue]};
 // Preferências deste navegador; sem acesso ao armazenamento, a tela usa os padrões.
 const remember=(key,value)=>{try{if(value===undefined)return localStorage.getItem('icomm-sales-'+key);localStorage.setItem('icomm-sales-'+key,value)}catch{return null}};
 const plain=v=>String(v??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();

@@ -267,10 +267,20 @@ const sales={
    return {orders:result,mercado:conn[0]||null};
   }catch(error){if(error instanceof TypeError||error.status===401)throw error;return {orders,mercado:null}}
  }
+ /** A Olist mostra o que o cliente pagou. No TikTok, a venda da loja inclui o desconto que o TikTok paga. */
+ async function withTiktok(orders){
+  const mineToo=orders.filter(o=>/tik\s*tok/i.test(o.canal||''));if(!mineToo.length)return orders;
+  const since=new Date(Math.min(...mineToo.map(o=>Date.parse(o.criado_em)||now()))-2*864e5).toISOString();
+  try{
+   const f={channel:'eq.TIKTOK',ordered_at:'gte.'+since,order:'external_id'},[links,sums]=await Promise.all([all('icomm_orders',mine({select:'external_id,marketplace_order_id',...f})),all('icomm_order_profit',mine({select:'external_id,goods',...f}))]),goods=new Map(sums.map(r=>[r.external_id,Number(r.goods)])),byKey=new Map();
+   for(const r of links)for(const k of [r.external_id,r.marketplace_order_id])if(k&&goods.get(r.external_id)>0)byKey.set(String(k),goods.get(r.external_id));
+   return orders.map(o=>{const v=mineToo.includes(o)?byKey.get(String(o.marketplace_order_id||''))??byKey.get(String(o.numero)):undefined;return v?{...o,valor:v}:o});
+  }catch(error){if(error instanceof TypeError||error.status===401)throw error;return orders}
+ }
  const ops={
   async orders(){
    const since=new Date(now()-7*864e5).toISOString(),[status,recent,open,events]=await Promise.all([olistStatus(),all('orders',{select:ORDER_ML,criado_em:'gte.'+since,order:'criado_em.desc,id'}),all('orders',{select:ORDER_ML,situacao:`in.(${PENDING})`,order:'id'}),get('events',{select:EVENT,kind:'in.(sale,cancel,system)',order:'created_at.desc',limit:80})]),known=new Set(recent.map(r=>r.id));
-   return {...await withMercado([...recent,...open.filter(r=>!known.has(r.id))],ORDER_ML),events,status};
+   const merged=await withMercado([...recent,...open.filter(r=>!known.has(r.id))],ORDER_ML);return {...merged,orders:await withTiktok(merged.orders),events,status};
   },
   async stock(){
    const [status,rows,events,pace,set,named,ads]=await Promise.all([olistStatus(),all('stock',{select:'product_id,sku,nome,disponivel,minimo,level',order:'disponivel,product_id'}),get('events',{select:EVENT,kind:'in.(low,out,restock)',order:'created_at.desc',limit:40}),rpc('icomm_stock_pace',{w:workspace()}),settings(),all('icomm_products',mine({select:'sku,description',deleted_at:'is.null',order:'id'})).catch(()=>[]),all('icomm_listing_stock',mine({select:'listing_id,title,status,reason,available,since,sku,name,stock,live',channel:'eq.ML',status:'eq.paused',order:'listing_id'})).catch(()=>[])]),known=new Map(named.map(r=>[r.sku.toLowerCase(),r.description])),sold=new Map(pace.map(r=>[r.sku,r.sold]));

@@ -41,8 +41,10 @@ export function dueText(o,now=Date.now()){
  if(isScheduled(o))return `Agendado, libera em ${shortDay(o.data_limite)}`;
  return dayOf(o.data_limite)===dayOf(now+DAY)?`Despachar amanhã, até ${hour(o.data_limite)}`:`Despachar até ${shortDay(o.data_limite)}`;
 }
+/** Do pedido mais novo para o mais antigo. A Olist só informa o dia, então o número do pedido desempata. */
+export const newest=(a,b)=>String(b.criado_em||'').localeCompare(String(a.criado_em||''))||Number(b.id||0)-Number(a.id||0);
 export function split(orders,now=Date.now()){
- const pending=orders.filter(isPending).sort((a,b)=>(a.data_limite||'9').localeCompare(b.data_limite||'9')),pick=u=>pending.filter(o=>urgency(o,now)===u);
+ const pending=orders.filter(isPending).sort(newest),pick=u=>pending.filter(o=>urgency(o,now)===u);
  return {pending,late:pick('late'),today:pick('today'),rest:pick('normal')};
 }
 function checked(status){
@@ -82,7 +84,7 @@ function selected({orders,events},now=Date.now()){
 const orderWords=()=>orderTab==='news'?['novidade','novidades']:['pedido','pedidos'];
 function ordersView({orders,events}){
  const now=Date.now(),s=split(orders,now),sold=orders.filter(o=>o.criado_em&&dayOf(o.criado_em)===dayOf(now)&&Number(o.situacao)!==2),total=sold.reduce((sum,o)=>sum+Number(o.valor||0),0),priced=sold.filter(o=>Number(o.valor)>0).length;
- const top=`<div class="metrics">${metric('Atrasados',s.late.length,s.late.length?'Enviar primeiro':'Nenhum',s.late.length?'is-bad':'')}${metric('Despachar hoje',s.today.length,s.today.length?`Até ${hour(s.today.at(-1).data_limite)}`:'Nenhum com prazo hoje')}${metric('Pendentes no total',s.pending.length,'Ainda não enviados')}${metric('Vendido hoje',brl(total),sold.length?`${plural(sold.length,'venda','vendas')}${priced?`, média de ${brl(total/priced)}`:''}${priced<sold.length?`. ${sold.length-priced} sem valor na Olist`:''}`:'Nenhuma venda ainda')}</div>`;
+ const top=`<div class="metrics">${metric('Atrasados',s.late.length,s.late.length?'Enviar primeiro':'Nenhum',s.late.length?'is-bad':'')}${metric('Despachar hoje',s.today.length,s.today.length?`Até ${hour(s.today.map(o=>o.data_limite).sort().at(-1))}`:'Nenhum com prazo hoje')}${metric('Pendentes no total',s.pending.length,'Ainda não enviados')}${metric('Vendido hoje',brl(total),sold.length?`${plural(sold.length,'venda','vendas')}${priced?`, média de ${brl(total/priced)}`:''}${priced<sold.length?`. ${sold.length-priced} sem valor na Olist`:''}`:'Nenhuma venda ainda')}</div>`;
  const names=channelsIn({orders,events}),on=ordersOn();if(channelFilter&&!names.includes(channelFilter))channelFilter='';
  return top+`<section class="card filterbar toolbar" id="ops-bar">${searchBox('ops-order-search','Buscar pedido ou cliente',e(orderSearch))}<select id="ops-channel" aria-label="Canal" class="${channelFilter?'is-on':''}"><option value="">Todos os canais</option>${names.map(n=>`<option ${n===channelFilter?'selected':''}>${e(n)}</option>`).join('')}</select>${orderTab==='news'?'':toggle('late','Só atrasados',lateOnly)}${count(selected({orders,events}).length,...orderWords(),on)}${clear(on)}</section><div id="ops-orders">${orderList({orders,events})}</div>`;
 }
@@ -92,7 +94,7 @@ function orderList(data){
  if(orderTab==='send'){const s=split(rows,now);return s.pending.length?orderCard('Atrasados',s.late)+orderCard('Despachar hoje',s.today)+orderCard('Próximos',s.rest):`<section class="card">${blank('Nenhum pedido esperando envio','Os pedidos novos aparecem aqui até serem despachados.')}</section>`}
  if(orderTab==='week'){
   const days=new Map();
-  for(const o of rows.sort((a,b)=>b.criado_em.localeCompare(a.criado_em)||Number(b.id)-Number(a.id))){const key=dayOf(o.criado_em);if(!days.has(key))days.set(key,[]);days.get(key).push(o)}
+  for(const o of rows.sort(newest)){const key=dayOf(o.criado_em);if(!days.has(key))days.set(key,[]);days.get(key).push(o)}
   return [...days].map(([key,list])=>orderCard(key===dayOf(now)?'Hoje':longDay(list[0].criado_em),list)).join('')||`<section class="card">${blank('Nenhum pedido nos últimos 7 dias','Confira se a Olist está conectada.')}</section>`;
  }
  return `<section class="card"><div class="cardhead"><h2>O que chegou</h2></div>${rows.length?`<ul class="ops-feed">${rows.map(feed).join('')}</ul>`:blank('Nada por aqui','As vendas e os cancelamentos aparecem assim que entram.')}</section>`;
@@ -154,8 +156,8 @@ function alertsView({settings:s}){
 }
 
 function mount(root,toast,{path,view,tabs,onTab,wire}){
- const content=root.querySelector('.ops-content'),line=root.querySelector('.ops-status');let data=null,timer=null,sequence=0;
- const paint=()=>{if(data)content.innerHTML=view(data)};
+ const content=root.querySelector('.ops-content'),line=root.querySelector('.ops-status');let data=null,timer=null,sequence=0,typed=0;
+ const paint=()=>{if(!data)return;const was=document.activeElement,id=content.contains(was)&&was.matches('input')?was.id:'';content.innerHTML=view(data);const field=id&&document.getElementById(id);if(field){field.focus();field.setSelectionRange?.(field.value.length,field.value.length)}};
  const load=async(quiet=false)=>{
   const current=++sequence;
   try{const result=await request(path);if(current!==sequence||!root.isConnected)return;const first=!data;data=result;paint();if(first){enter(content);stagger(content.querySelectorAll('.metric'))}const state=checked(data.status);line.textContent=state.text+mercadoText(data.mercado);line.classList.toggle('is-bad',state.bad);if(wire)wire(data);if(path==='ops/orders')markNews(data.events);refreshBadges()}
@@ -167,8 +169,10 @@ function mount(root,toast,{path,view,tabs,onTab,wire}){
   else if(event.target.closest('[data-ops-retry]'))load();
  });
  load();
- // Confere sozinho enquanto a tela está aberta, sem atrapalhar quem está digitando.
- if(tabs)timer=setInterval(()=>{if(!root.isConnected){clearInterval(timer);return}if(document.visibilityState==='visible'&&navigator.onLine&&!root.contains(document.activeElement?.matches('input')?document.activeElement:null))load(true)},30000);
+ // Confere sozinho enquanto a tela está aberta e assim que o aplicativo volta para a frente, sem atrapalhar quem está digitando.
+ const auto=()=>{if(document.visibilityState==='visible'&&navigator.onLine&&Date.now()-typed>20000)load(true)},back=()=>{if(root.isConnected)auto();else for(const [t,n] of wakes)t.removeEventListener(n,back)},wakes=[[document,'visibilitychange'],[window,'focus'],[window,'pageshow']];
+ if(tabs){root.addEventListener('input',()=>{typed=Date.now()});for(const [t,n] of wakes)t.addEventListener(n,back)}
+ if(tabs)timer=setInterval(()=>{if(!root.isConnected){clearInterval(timer);return}auto()},30000);
  return {load,paint,get data(){return data}};
 }
 export function mountOrders(root,toast){
