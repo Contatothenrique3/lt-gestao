@@ -301,3 +301,9 @@ dialog.sheet{margin:0 0 0 auto;width:min(480px,100vw);max-width:none;height:100d
 @media print{.parts-bar{display:none}}
 .cash-three{grid-template-columns:repeat(3,minmax(0,1fr))}@media(max-width:760px){.cash-three{grid-template-columns:repeat(2,minmax(0,1fr))}.cash-three>:last-child{grid-column:1/-1}}
 .push-acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+
+/* Especialista de anúncios */
+.rec-area{display:grid;gap:12px;margin-bottom:20px}.rec-area h3{margin:20px 0 8px;font-size:16px}.rec-area td small{display:block;color:var(--muted);font-size:14px}.rec-text p{margin:0 0 8px}.rec-text p:last-child{margin-bottom:0}.rec-text p b,.rec-text li b{color:var(--ink)}
+.rec-script{margin:0 0 8px;padding-left:22px;display:grid;gap:4px}.rec-sum{list-style:none;margin:0;padding:0}.rec-sum>li{padding:16px 20px;border-top:1px solid var(--line)}.rec-who{display:flex;align-items:center;gap:8px}.parts-bar .mark{vertical-align:middle;margin-right:6px}
+.rec-step>summary{align-items:center;min-height:44px;cursor:pointer;list-style:none}.rec-step>summary::-webkit-details-marker{display:none}.rec-step>summary:focus-visible,.rec-more>summary:focus-visible{outline:3px solid var(--focus);outline-offset:2px;border-radius:8px}.rec-plan>li:has(.rec-step){padding-top:4px;padding-bottom:4px}.rec-step>.rec-text{padding-bottom:10px}
+.rec-more{margin-top:12px;border-top:1px solid var(--line)}.rec-more>summary{min-height:48px;display:flex;align-items:center;cursor:pointer;color:var(--brand-ink);font-weight:600}

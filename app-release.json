@@ -1,5 +1,5 @@
 {
-  "version": "ff93aedcc54657c9",
+  "version": "3d82ded74c5dfbed",
   "assets": [
     "/",
     "/anuncios.js",
@@ -29,6 +29,8 @@
     "/ean.css",
     "/ean.js",
     "/equipe.js",
+    "/especialista-tela.js",
+    "/especialista.js",
     "/favicon.svg",
     "/filtros.js",
     "/fonts/dm-sans.woff2",
