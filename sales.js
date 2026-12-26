@@ -55,8 +55,11 @@ const remember=(key,value)=>{try{if(value===undefined)return localStorage.getIte
 const plain=v=>String(v??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
 const clock=()=>new Intl.DateTimeFormat('pt-BR',{timeZone:'America/Sao_Paulo',hour:'2-digit',minute:'2-digit'}).format(new Date());
 const dated=id=>!['setup','connections','promotions','center','recovery'].includes(id);
-const presets=['0','6','29','89'],savedPreset=remember('days'),savedTab=remember('tab');
-const period={from:daysAgo(presets.includes(savedPreset)?Number(savedPreset):29),to:daysAgo(0)};
+const presets=['0','ontem','6','29','89'],savedPreset=remember('days'),savedTab=remember('tab');
+/** Datas de cada período rápido; "ontem" é um dia só, já fechado. */
+export const presetSpan=(id,ago=daysAgo)=>id==='ontem'?{from:ago(1),to:ago(1)}:{from:ago(Number(id)),to:ago(0)};
+let preset=presets.includes(savedPreset)?savedPreset:'29';
+const period=presetSpan(preset);
 // Cada tela do menu mostra só as suas áreas.
 const areas={sales:['report','products','audit','setup'],ads:['ads','recovery'],promos:['center','promotions'],connections:['connections']};
 const titles={sales:['Financeiro','Quanto sobra de cada pedido, se o repasse veio certo e o custo de cada produto.'],ads:['Anúncios','Quanto cada campanha gastou, quanto trouxe e o melhor horário para aumentar a verba.'],promos:['Promoções','O que as plataformas oferecem para a sua conta e o que vale a pena.'],connections:['Integrações','As contas ligadas ao LT Gestão e as planilhas enviadas.']};
@@ -65,10 +68,12 @@ let area='sales';
 let tab=tabs.some(([id])=>id===savedTab)?savedTab:'report',situation='',search='',sort='recent',data=null,sequence=0;
 
 export function renderSales(header,route='sales'){
+ // Com o sistema aberto de um dia para o outro, "Hoje" e "Ontem" acompanham a data.
+ if(preset)Object.assign(period,presetSpan(preset));
  area=route;if(!areas[area].includes(tab)){const last=remember('tab-'+area);tab=areas[area].includes(last)?last:areas[area][0];situation='';search=''}
  return header(...titles[area])+`<div id="sales-view">
   <div class="sales-controls"><div class="tabs" role="group" aria-label="Áreas de vendas" ${areas[area].length>1?'':'hidden'}>${tabs.filter(([id])=>areas[area].includes(id)).map(([id,label])=>`<button type="button" data-sales-tab="${id}" aria-pressed="${tab===id}" class="${tab===id?'selected':''}">${label}</button>`).join('')}</div>
-  <form id="sales-period" novalidate ${dated(tab)?'':'hidden'}><select name="preset" aria-label="Período rápido"><option value="">Personalizado</option><option value="0">Hoje</option><option value="6">7 dias</option><option value="29">30 dias</option><option value="89">90 dias</option></select><input type="date" name="from" aria-label="Data inicial" value="${period.from}" required><input type="date" name="to" aria-label="Data final" value="${period.to}" required><button class="btn small">Consultar</button><p id="sales-period-error" class="sales-error" role="alert" hidden></p></form></div>
+  <form id="sales-period" novalidate ${dated(tab)?'':'hidden'}><select name="preset" aria-label="Período rápido"><option value="">Personalizado</option><option value="0">Hoje</option><option value="ontem">Ontem</option><option value="6">7 dias</option><option value="29">30 dias</option><option value="89">90 dias</option></select><input type="date" name="from" aria-label="Data inicial" value="${period.from}" required><input type="date" name="to" aria-label="Data final" value="${period.to}" required><button class="btn small">Consultar</button><p id="sales-period-error" class="sales-error" role="alert" hidden></p></form></div>
   <div class="sales-status"><p id="sales-status" role="status"></p><details id="sales-help"><summary>Entenda os termos</summary><dl></dl></details></div>
   <div id="sales-content"></div></div>`;
 }
@@ -268,8 +273,8 @@ export function mountSales(root,toast){
   form.hidden=!dated(tab);paintHelp();load();
  };
  const unsaved=()=>Boolean(content.querySelector('form[data-changed]'));
- const custom=()=>form.classList.toggle('is-custom',form.elements.preset.value===''),syncPreset=()=>{form.elements.preset.value=period.to===daysAgo(0)?presets.find(n=>period.from===daysAgo(Number(n)))||'':'';custom()};
- form.elements.preset.addEventListener('change',()=>{const n=form.elements.preset.value;custom();if(n==='')return;form.elements.from.value=daysAgo(Number(n));form.elements.to.value=daysAgo(0);remember('days',n);form.requestSubmit()});
+ const custom=()=>form.classList.toggle('is-custom',form.elements.preset.value===''),syncPreset=()=>{preset=presets.find(n=>{const x=presetSpan(n);return x.from===period.from&&x.to===period.to})||'';form.elements.preset.value=preset;custom()};
+ form.elements.preset.addEventListener('change',()=>{const n=form.elements.preset.value;custom();if(n==='')return;const x=presetSpan(n);form.elements.from.value=x.from;form.elements.to.value=x.to;remember('days',n);form.requestSubmit()});
  root.addEventListener('input',event=>{
   const f=event.target.closest('form');
   if(f&&f!==form&&!['sales-defaults','sheet-form'].includes(f.id)){f.dataset.changed='1';leaving=null;delete f.dataset.confirm;clean(f);submitButton(f).textContent='Salvar'}
