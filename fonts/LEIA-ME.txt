@@ -1,0 +1,1 @@
+public-sans.woff2: Public Sans, licença SIL Open Font 1.1 em public-sans-OFL.txt.

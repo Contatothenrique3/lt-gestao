@@ -2,7 +2,7 @@
 .ops-status.is-bad{color:var(--loss);font-weight:600}
 .ops-three{grid-template-columns:repeat(3,minmax(0,1fr))}
 .metric.is-bad strong{color:var(--loss)}
-.ops-count{display:inline-block;min-width:26px;margin-left:6px;padding:1px 7px;border-radius:99px;background:var(--ground);font:600 15px/1.5 "DM Sans",sans-serif;text-align:center}
+.ops-count{display:inline-block;min-width:26px;margin-left:6px;padding:1px 7px;border-radius:99px;background:var(--ground);font:600 15px/1.5 "Public Sans",sans-serif;text-align:center}
 .ops-muted{color:var(--muted)}
 .ops-due{font-weight:550}.ops-due.late{color:var(--loss)}.ops-due.today{color:var(--warn)}.ops-due.normal{font-weight:400}
 tr.ops-late td:first-child{box-shadow:inset 4px 0 var(--loss)}
@@ -24,7 +24,7 @@ tr.is-saved{animation:saved 1.8s ease-out}@keyframes saved{0%,35%{background:var
 .stock-hint[data-state=error]{background:var(--loss-soft);color:var(--loss)}.stock-hint[data-state=warn]{background:var(--warn-soft);color:var(--warn)}.stock-hint[data-state=ok]{background:var(--gain-soft);color:var(--gain)}
 .news-list{display:grid;gap:9px}.news-list button{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;padding:11px 13px;border:1px solid var(--line);border-radius:10px;background:none;text-align:left;transition:border-color .2s,background-color .2s,transform .2s var(--ease)}.news-list button:hover{border-color:var(--mint-line);background:var(--mint);transform:translateX(2px)}
 .news-list b,.news-list small{display:block}.news-list b{font-weight:650}.news-list small{color:var(--muted);font-size:14px}.news-list .icon{width:17px;height:17px}.news-setup{width:100%;margin-top:14px}
-.nav-badge{display:inline-block;min-width:20px;margin-left:auto;padding:0 6px;border-radius:7px;background:#fdecc8;color:#7a4d00;font:700 12.5px/22px "DM Sans",sans-serif;text-align:center}
+.nav-badge{display:inline-block;min-width:20px;margin-left:auto;padding:0 6px;border-radius:7px;background:#fdecc8;color:#7a4d00;font:700 12.5px/22px "Public Sans",sans-serif;text-align:center}
 .nav-badge.is-bad{background:var(--loss-soft);color:var(--loss)}
 .mobile-navigation a{position:relative}
 .mobile-navigation .nav-badge{position:absolute;top:4px;left:calc(50% + 5px);margin:0;min-width:18px;padding:0 5px;font-size:12px;line-height:18px}

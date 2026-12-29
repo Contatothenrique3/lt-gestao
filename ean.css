@@ -11,7 +11,7 @@
 #ean-view .ean-table-wrap{max-height:min(58vh,540px);overflow:auto;border:1px solid var(--line);border-radius:6px}
 .ean-table th{position:sticky;top:0;z-index:1;background:var(--paper)}
 .ean-table :is(th,td){padding:8px 12px}
-.ean-table code,.ean-last code{font:600 15px/1.4 "DM Sans",sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap}
+.ean-table code,.ean-last code{font:600 15px/1.4 "Public Sans",sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap}
 .ean-table input{min-width:100px}
 .ean-status{display:inline-block;padding:2px 9px;border-radius:99px;background:var(--gain-soft);color:var(--gain);font-size:14px}
 .ean-status.is-used{background:var(--warn-soft);color:var(--warn)}

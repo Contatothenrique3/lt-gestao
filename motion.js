@@ -3,6 +3,8 @@ import {icon} from './icons.js';
 const reducedMotion=window.matchMedia?.('(prefers-reduced-motion: reduce)')||{matches:true,addEventListener(){}};
 const easing='cubic-bezier(.22,1,.36,1)';
 const active=new Map();
+/** Durações e distâncias vêm de transicoes.css, um lugar só para ajustar. */
+const token=(name,otherwise)=>{const v=parseFloat(getComputedStyle(document.documentElement).getPropertyValue(name));return Number.isFinite(v)?v:otherwise};
 
 export function animate(element,keyframes,options={}){
   if(!element||reducedMotion.matches||typeof element.animate!=='function')return null;
@@ -29,16 +31,23 @@ if(main)new MutationObserver(()=>{
 const dialogGenerations=new WeakMap();
 export function openDialog(dialog){
   dialogGenerations.set(dialog,(dialogGenerations.get(dialog)||0)+1);
+  // transitions.dev: a janela central cresce (modal) e a lateral desliza (panel reveal).
+  const side=dialog.classList.contains('sheet');
+  dialog.classList.remove('is-closing');dialog.classList.toggle('t-modal',!side);dialog.classList.toggle('t-panel-slide',side);
   if(!dialog.open)dialog.showModal();
-  animate(dialog,[{opacity:0,transform:'translateY(16px) scale(.97)'},{opacity:1,transform:'translateY(0) scale(1)'}],{duration:280});
+  void dialog.offsetWidth;
+  if(side)dialog.dataset.open='true';else dialog.classList.add('is-open');
 }
 export async function closeDialog(dialog){
   if(!dialog.open)return;
   const generation=(dialogGenerations.get(dialog)||0)+1;
   dialogGenerations.set(dialog,generation);
-  const animation=animate(dialog,[{opacity:1,transform:'translateY(0) scale(1)'},{opacity:0,transform:'translateY(8px) scale(.98)'}],{duration:150,easing:'cubic-bezier(.4,0,1,1)'});
-  if(animation)await animation.finished.catch(()=>{});
-  if(dialogGenerations.get(dialog)===generation&&dialog.open)dialog.close();
+  const side=dialog.classList.contains('t-panel-slide');
+  if(side)dialog.dataset.open='false';else{dialog.classList.remove('is-open');dialog.classList.add('is-closing')}
+  if(!reducedMotion.matches)await new Promise(done=>setTimeout(done,token(side?'--panel-close-dur':'--modal-close-dur',150)));
+  if(dialogGenerations.get(dialog)!==generation)return;
+  dialog.classList.remove('is-closing','is-open');
+  if(dialog.open)dialog.close();
 }
 globalThis.document?.querySelector('#modal')?.addEventListener('cancel',event=>{
   event.preventDefault();
@@ -53,14 +62,17 @@ globalThis.document?.querySelector('#modal')?.addEventListener('cancel',event=>{
 export function enter(container){
   if(reducedMotion.matches)return;
   let blocks=[...container.children];if(blocks.length===2&&blocks[1].children.length)blocks=[blocks[0],...blocks[1].children];
-  blocks.slice(0,8).forEach((block,i)=>animate(block,[{opacity:0,transform:'translateY(10px)'},{opacity:1,transform:'none'}],{duration:320,delay:i*35,fill:'backwards'}));
+  blocks.slice(0,8).forEach((block,i)=>animate(block,[{opacity:0,transform:`translateX(${token('--page-slide-distance',8)}px)`,filter:`blur(${token('--page-blur',3)}px)`},{opacity:1,transform:'none',filter:'blur(0)'}],{duration:token('--page-slide-dur',200)+60,delay:i*25,fill:'backwards'}));
 }
 export function stagger(elements){[...elements].slice(0,14).forEach((element,i)=>animate(element,[{opacity:0,transform:'translateY(8px)'},{opacity:1,transform:'none'}],{duration:300,delay:i*40,fill:'backwards'}))}
-// O número sobe até o valor final. Quem pede menos movimento já vê o valor pronto.
+// O número entra dígito a dígito (number pop-in). No fim volta a ser texto comum, para copiar e para o leitor de tela.
 export function countUp(element,value,format){
-  if(reducedMotion.matches||document.hidden){element.textContent=format(value);return}
-  const start=performance.now(),run=now=>{if(!element.isConnected)return;const t=Math.min(1,(now-start)/650);element.textContent=format(t===1?value:value*(1-(1-t)**4));if(t<1)requestAnimationFrame(run)};
-  element.textContent=format(0);requestAnimationFrame(run);
+  const text=format(value);element.textContent=text;
+  if(reducedMotion.matches||document.hidden)return;
+  const group=document.createElement('span'),marks=[...text];group.className='t-digit-group';group.setAttribute('aria-hidden','true');
+  marks.forEach((mark,i)=>{const digit=document.createElement('span');digit.className='t-digit';digit.textContent=mark===' '?'\u00a0':mark;if(i>=marks.length-2)digit.dataset.stagger=i===marks.length-1?'2':'1';group.append(digit)});
+  element.replaceChildren(group);void group.offsetHeight;group.classList.add('is-animating');
+  setTimeout(()=>{if(group.isConnected)element.textContent=text},token('--digit-dur',500)+token('--digit-stagger',70)*2+40);
 }
 // Abre e fecha um bloco com altura animada. O botão leva aria-expanded.
 export function expand(panel,open){
@@ -78,7 +90,7 @@ export function showToast(element,text,error=false,action=null){
   element.innerHTML='';element.className=error?'error':'';element.style.display='block';
   if(action){
     const row=document.createElement('div'),label=document.createElement('span'),button=document.createElement('button'),time=document.createElement('i');
-    row.className='toast-row';row.innerHTML=icon('CircleCheck');label.textContent=text;button.type='button';button.textContent=action.label;time.className='toast-time';time.style.animationDuration=left+'ms';
+    row.className='toast-row';row.innerHTML=`<span class="t-success-check" data-state="in" aria-hidden="true">${icon('CircleCheck')}</span>`;label.textContent=text;button.type='button';button.textContent=action.label;time.className='toast-time';time.style.animationDuration=left+'ms';
     button.addEventListener('click',()=>{hide();action.run()});row.append(label,button);element.append(row,time);
   }else element.textContent=text;
   reveal(element);

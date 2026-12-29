@@ -202,7 +202,7 @@
 .campaign-head{display:flex;justify-content:space-between;gap:12px;align-items:flex-start}
 .campaign-head h3{margin:0}
 .campaign .promo-compare{margin:12px 0}
-.promo-compare dd.campaign-small{font:400 13px/1.4 "DM Sans",sans-serif;color:var(--muted)}
+.promo-compare dd.campaign-small{font:400 13px/1.4 "Public Sans",sans-serif;color:var(--muted)}
 .campaign .promo-compare{border-bottom:0;padding-bottom:0}
 .campaign p{max-width:78ch}
 @media(max-width:560px){.campaign-head{flex-direction:column}}

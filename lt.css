@@ -1,12 +1,12 @@
 /* LT Gestão. Visual do protótipo "Painel de Gestão": menu lateral branco, cartões claros e verde da marca. */
-@font-face{font-family:"DM Sans";src:url(./fonts/dm-sans.woff2) format("woff2");font-weight:100 1000;font-display:swap}
+@font-face{font-family:"Public Sans";src:url(./fonts/public-sans.woff2) format("woff2");font-weight:100 1000;font-display:swap}
 :root{
  --ground:#f6f8f7;--paper:#fff;--ink:#15302a;--muted:#5b6e67;--line:#e2e9e6;--line-strong:#c5d2cc;
  --brand:#08705a;--brand-ink:#0b6b55;--brand-strong:#065645;--mint:#e6f3ec;--mint-line:#a9d3c3;--amber:#6e4700;--lilac:#b6e9d8;--lilac-soft:#eaf5f0;--focus:#1c9377;
  --gain:#0d6a4f;--gain-soft:#e5f5ee;--loss:#b0322a;--loss-soft:#fde8e3;--warn:#825400;--warn-soft:#fdf1d3;--info:#1c5c78;--info-soft:#e4f1fa;
  --c1:#08795f;--c2:#52bfa2;--c3:#b6e9d8;--c4:#dfe7e3;
- --display:"DM Sans","Segoe UI",sans-serif;--gutter:clamp(16px,3.6vw,64px);--side:236px;--ease:cubic-bezier(.22,1,.36,1);
- color:var(--ink);background:var(--ground);font:400 15px/1.5 "DM Sans","Segoe UI",sans-serif
+ --display:"Public Sans","Segoe UI",sans-serif;--gutter:clamp(16px,3.6vw,64px);--side:236px;--ease:cubic-bezier(.22,1,.36,1);
+ color:var(--ink);background:var(--ground);font:400 15px/1.5 "Public Sans","Segoe UI",sans-serif
 }
 *,*::before,*::after{box-sizing:border-box}
 [hidden]{display:none!important}

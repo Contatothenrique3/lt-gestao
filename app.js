@@ -1,6 +1,7 @@
 import {request,esc as e,money as brl,pct,numeric,rate,date,hosted} from './api.js';
 import {openDialog,closeDialog,showToast,enter} from './motion.js';
 import {count,clear} from './filtros.js';
+import './gestos.js';
 import {icon} from './icons.js';
 import {renderEAN,mountEAN} from './ean.js';
 import {renderSKUs,mountSKUs} from './skus.js';

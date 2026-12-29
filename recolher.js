@@ -1,6 +1,6 @@
 // Três jeitos de mostrar menos de uma vez: recolher, abrir numa janela e ver mais.
 import {esc as e} from './api.js';
-import {openDialog,closeDialog} from './motion.js';
+import {openDialog,closeDialog,enter} from './motion.js';
 
 const KEY='lt-abertos-2',saved=()=>{try{return JSON.parse(localStorage.getItem(KEY))||{}}catch{return {}}};
 const keep=(id,open)=>{try{localStorage.setItem(KEY,JSON.stringify({...saved(),[id]:open}))}catch{/* navegação privada */}};
@@ -20,7 +20,7 @@ export function parts(id,list){
 function openPart(button){
  const box=button.closest('[data-parts]'),key=button.dataset.partTo;showPart(box.dataset.parts,key);
  for(const b of box.querySelector('.parts-bar').children)b.setAttribute('aria-pressed',String(b===button));
- for(const p of box.children)if(p.dataset.part)p.hidden=p.dataset.part!==key;
+ for(const p of box.children)if(p.dataset.part){p.hidden=p.dataset.part!==key;if(!p.hidden)enter(p)}
  const bar=button.parentElement;bar.scrollTo?.({left:button.offsetLeft-bar.offsetLeft-20,behavior:'smooth'});
 }
 /** Pares de nome e valor, usados dentro do bloco e da janela. */

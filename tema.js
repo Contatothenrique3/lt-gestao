@@ -6,7 +6,7 @@
  let chosen=read();
  const apply=()=>{const dark=chosen==='dark'||(chosen==='auto'&&system.matches);root.dataset.theme=dark?'dark':'light';
   // As barras do celular (em cima e embaixo) seguem a cor informada aqui.
-  for(const [name,value] of [['theme-color',dark?'#15211d':'#ffffff'],['color-scheme',dark?'dark':'light']])document.querySelector(`meta[name=${name}]`)?.setAttribute('content',value)};
+  for(const [name,value] of [['theme-color',dark?'#0b0f0e':'#e4ebe8'],['color-scheme',dark?'dark':'light']])document.querySelector(`meta[name=${name}]`)?.setAttribute('content',value)};
  system.addEventListener('change',apply);apply();
  window.ltTema={get:()=>chosen,set:value=>{chosen=value;try{localStorage.setItem('lt-tema',value)}catch{/* vale só até fechar */}apply()}};
 })();
