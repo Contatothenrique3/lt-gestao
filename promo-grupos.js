@@ -26,6 +26,8 @@ function row(g){
  const sub=[colorsOf(g),e(a.kind||''),p?`sobram ${brl(p.profit)}`:''].filter(Boolean).join(' · ');
  return item({title:e(g.name),sub,value,note,sheet:`<div class="sheet-pick">${pickCell(r)}</div>${facts([a.floor&&['Nunca abaixo de',`<b>${brl(a.floor)}</b>`],p&&['Sobra por peça',`${brl(p.profit)} (${pct(p.margin)})`],r.current_price&&['Cliente paga hoje',brl(r.current_price)],['Preço sugerido',`${brl(r.price)}${a.asked?`, ${a.asked.profit<0?'faltam':'sobram'} ${brl(Math.abs(a.asked.profit))}`:''}`],Number(r.original_price)&&['Preço sem promoção',brl(r.original_price)],p&&Number(r.original_price)>p.price&&['O comprador vê',`${pct(1-p.price/Number(r.original_price))} de desconto`],Number(r.platform_amount)&&['O Mercado Livre paga',brl(r.platform_amount)],r.stock_min&&['Estoque mínimo',many(r.stock_min,'peça','peças')],sold&&['Vendidas em 30 dias',whole(sold)]])}${colorList(g)}`});
 }
+/** Nome que o Mercado Livre mostra no painel. Na conexão, a campanha com redução de tarifas vem com outro nome. */
+export const titleOf=(r,kinds)=>r.kind==='SMART'?{name:'Com redução de tarifas',also:r.name||''}:{name:r.name||kinds[r.kind]||'Promoção',also:''};
 /** Uma promoção inteira num bloco: fechada, mostra o prazo e quantos produtos valem a pena. */
 export function offerFold({id,name,rows,when='',info=[]},open=false){
  const groups=join(rows,r=>[stateOf(r),r.advice?.kind,r.advice?.pick?.price,r.advice?.floor,r.price].join('|')).sort((a,b)=>(order[stateOf(a.rows[0])]??3)-(order[stateOf(b.rows[0])]??3)),n=s=>rows.filter(r=>stateOf(r)===s).length;
